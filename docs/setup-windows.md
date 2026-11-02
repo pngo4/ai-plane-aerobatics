@@ -31,9 +31,9 @@ cd ~
 sudo apt update && sudo apt install -y git
 git clone --recurse-submodules https://github.com/ArduPilot/ardupilot.git
 cd ardupilot
-git checkout Plane-4.6          # match the 4.6 firmware our flight controller will run
+git checkout Plane-4.6.3        # a release tag (there is no Plane-4.6 branch); match the FC firmware
 git submodule update --init --recursive
-git describe --tags             # should print something starting with ArduPlane-4.6
+git describe --tags             # should print Plane-4.6.3
 Tools/environment_install/install-prereqs-ubuntu.sh -y
 . ~/.profile                    # or close and reopen the terminal
 ./waf configure --board sitl
