@@ -78,7 +78,7 @@ mkdir -p ~/ardupilot/ArduPlane/scripts
 cp ~/ardupilot/libraries/AP_Scripting/applets/Aerobatics/FixedWing/plane_aerobatics.lua ~/ardupilot/ArduPlane/scripts/
 ```
 
-Restart SITL again. The README next to the script (`libraries/AP_Scripting/applets/Aerobatics/FixedWing/README.md`) lists the maneuver numbers and the `TRIK_` params for triggering a roll from an RC switch. Record the exact commands and params that work; that is the "done when" for the Lua baseline task.
+Restart SITL again. The README next to the script (`libraries/AP_Scripting/applets/Aerobatics/FixedWing/README.md`) lists the maneuver numbers and the `TRIK_` params for triggering a roll from an RC switch. Write down the exact commands and params that work and add them under `baseline/`.
 
 Logs land in `~/ardupilot/ArduPlane/logs/*.BIN`. Do not commit them; put them on the shared drive.
 
@@ -101,9 +101,9 @@ python -c "from pymavlink import mavutil; m=mavutil.mavlink_connection('$(ls -t 
 
 ## 7. Later, not this week
 
-- **JSBSim** for a custom model of Baha's plane: comes with the ArduPilot prereqs path (`sim_vehicle.py --model JSBSim`), but not needed until A5 is tested.
+- **JSBSim** for a custom model of our airframe: install JSBSim and launch with `sim_vehicle.py --model JSBSim`. Not needed until the stock `plane-3d` model stops being good enough.
 - **Pi Zero 2 W**: Raspberry Pi OS Lite (64-bit) via Raspberry Pi Imager, SSH on, `pip install pymavlink`, then connect it to SITL over Wi-Fi UDP.
 
-## Done when
+## You're set up when
 
 You can launch `plane-3d` in SITL, see it in Mission Planner, trigger one roll from the Lua script, and print an `ATT` message from the `.BIN` log in Python.
