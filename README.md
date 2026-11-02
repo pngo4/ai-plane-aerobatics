@@ -25,4 +25,4 @@ Windows setup (WSL2, ArduPilot SITL, Mission Planner, Python): [docs/setup-windo
 ## Rules
 
 - No `.BIN` logs, videos, datasets or model files in git. Put them on the shared drive and link them.
-- Work on a branch and open a PR. Paul reviews.
+- Work on a branch and open a PR for new features
