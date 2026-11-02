@@ -68,30 +68,21 @@ arm throttle
 rc 3 1800
 ```
 
-The plane takes off. Once it is about 50 m up, type `mode RTL` and it circles over the start point.
+The plane takes off. Once it is about 50 m up, type `mode RTL` and it circles over the start point. In FBWA with no stick input it flies straight forever, so switch to RTL or LOITER before it leaves the field.
 
 **Connect Mission Planner over TCP, not UDP:** in the top-right dropdown pick **TCP**, click Connect, host `127.0.0.1`, port `5762`. SITL keeps that port open for a second ground station, and it works with WSL2's default networking. The first connect takes about 30 seconds while it downloads parameters. If Windows Firewall asks about Mission Planner, click Allow.
 
 **Known quirks on WSL2:**
 
-- MAVProxy may print `Warning, time moved backwards. Restarting timer.` over and over. It does not affect the flight, and your commands still go through.
+- MAVProxy may print `Warning, time moved backwards. Restarting timer.` over and over. pymavlink prints it when the Linux clock jumps backward, which on WSL2 usually means two time-sync services are fighting. Try `sudo systemctl disable --now systemd-timesyncd` and relaunch. The warnings don't affect the flight, but they can garble a command you are typing, so check the echoed line before pressing Enter.
 - If keypresses start showing up as strings of numbers (for example after `wsl --shutdown`), close the terminal window and open a new one.
 - If a leftover SITL from an earlier run is still going, clear it with `pkill -f arduplane; pkill -f mavproxy` before launching again.
 
 ## 4. Run the Lua aerobatics roll (baseline)
 
-```
-param set SCR_ENABLE 1
-```
+The exact parameters and steps live in [`baseline/README.md`](../baseline/README.md). In short: copy `plane_aerobatics.lua` into `~/ardupilot/ArduPlane/scripts/`, enable scripting, set up one trick on an RC switch, then trigger it from LOITER so the plane stays over the field.
 
-Restart SITL, then copy the script into the SITL scripts folder:
-
-```bash
-mkdir -p ~/ardupilot/ArduPlane/scripts
-cp ~/ardupilot/libraries/AP_Scripting/applets/Aerobatics/FixedWing/plane_aerobatics.lua ~/ardupilot/ArduPlane/scripts/
-```
-
-Restart SITL again. The README next to the script (`libraries/AP_Scripting/applets/Aerobatics/FixedWing/README.md`) lists the maneuver numbers and the `TRIK_` params for triggering a roll from an RC switch. Write down the exact commands and params that work and add them under `baseline/`.
+Type parameter changes **one block at a time** and wait for the prompt to come back after each `reboot`. The `TRIK_` parameters only appear after the script has run and the board has rebooted, so pasting everything at once fails with "Unable to find parameter".
 
 Logs land in `~/ardupilot/ArduPlane/logs/*.BIN`. Do not commit them; put them on the shared drive.
 
