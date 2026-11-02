@@ -11,7 +11,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 | Folder | What goes there |
 |---|---|
 | `docs/` | Setup guides, checklists, figures for reports |
-| `sim/` | ArduPilot SITL launch commands, params, `sim/tools/` log converters |
+| `sim/` | SITL start locations and `sim/tools/` scripts (e.g. the automated roll) |
 | `baseline/` | ArduPlane Lua aerobatics baseline: params and commands that fly a roll |
 | `data/` | Dataset descriptions and attempt lists (not the logs themselves) |
 | `ml/` | Behavior cloning and RL training code |
@@ -20,7 +20,8 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 
 ## Getting started
 
-Windows setup (WSL2, ArduPilot SITL, Mission Planner, Python): [docs/setup-windows.md](docs/setup-windows.md).
+1. Windows setup (WSL2, ArduPilot SITL, Mission Planner, Python): [docs/setup-windows.md](docs/setup-windows.md).
+2. Fly the baseline roll in SITL: [baseline/README.md](baseline/README.md).
 
 ## Rules
 
