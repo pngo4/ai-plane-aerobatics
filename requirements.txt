@@ -1,0 +1,9 @@
+pymavlink
+numpy
+pandas
+matplotlib
+jupyter
+gymnasium
+stable-baselines3
+# torch: install the CPU build with
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
