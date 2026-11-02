@@ -4,7 +4,7 @@ UCI EECS 159A/B senior project. A small neural network policy flies aerobatic ma
 
 Stages: simulation (fall), bench with the real Pi and flight controller (winter), then real flight with simple maneuvers.
 
-Team: Paul Ngo (lead, FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (sim, ML), Anthony Tran (Pi-to-FC interface, data pipeline). Advisor: Prof. Peter Burke.
+Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (sim, ML), Anthony Tran (Pi-to-FC interface, data pipeline). Advisor: Prof. Peter Burke.
 
 ## Layout
 
