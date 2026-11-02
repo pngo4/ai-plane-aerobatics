@@ -1,6 +1,6 @@
 # Getting started on Windows (sim first)
 
-This gets one laptop to the point where you can fly the `plane-3d` frame in ArduPilot SITL, run the Lua aerobatics roll, and read the logs from Python. That covers box 1.1 in Proposal Update #2 (due Nov 9). Ali and Anthony can follow the same steps.
+This gets a Windows machine to the point where you can fly the `plane-3d` frame in ArduPilot SITL, run the Lua aerobatics roll, and read the logs from Python.
 
 Budget about 2 hours, most of it waiting on the ArduPilot build.
 
@@ -12,15 +12,15 @@ Budget about 2 hours, most of it waiting on the ArduPilot build.
 | Git for Windows | Optional, if you want git outside WSL too | git-scm.com |
 | VS Code + "WSL" extension | Edit code that lives inside Ubuntu | code.visualstudio.com |
 | Mission Planner | Ground station: map, params, logs, joystick | ardupilot.org/planner (Windows installer) |
-| GitHub account access | Repo, branches, PRs | already have it (`pngo4`) |
+| GitHub account with access to this repo | Branches and PRs | ask the repo owner to add you |
 
 QGroundControl also works, but Mission Planner is the better fit for ArduPlane params and reviewing dataflash logs, so start there.
 
-Optional: a USB RC transmitter or gamepad so you can fly demonstration rolls by hand in SITL (box 1.2). Mission Planner can read it as a joystick.
+Optional: a USB RC transmitter or gamepad so you can fly demonstration rolls by hand in SITL. Mission Planner can read it as a joystick.
 
 ## 2. Let Windows see SITL (one-time)
 
-Create `C:\Users\duc20\.wslconfig` with:
+Create `%UserProfile%\.wslconfig` (that is, `C:\Users\<your-username>\.wslconfig`) with:
 
 ```
 [wsl2]
@@ -102,7 +102,7 @@ python -c "from pymavlink import mavutil; m=mavutil.mavlink_connection('$(ls -t 
 ## 7. Later, not this week
 
 - **JSBSim** for a custom model of Baha's plane: comes with the ArduPilot prereqs path (`sim_vehicle.py --model JSBSim`), but not needed until A5 is tested.
-- **Pi Zero 2 W**: Raspberry Pi OS Lite (64-bit) via Raspberry Pi Imager, SSH on, `pip install pymavlink`. Anthony connects it to SITL over Wi-Fi UDP.
+- **Pi Zero 2 W**: Raspberry Pi OS Lite (64-bit) via Raspberry Pi Imager, SSH on, `pip install pymavlink`, then connect it to SITL over Wi-Fi UDP.
 
 ## Done when
 
