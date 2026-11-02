@@ -123,6 +123,13 @@ def wait_for(plane, cond, label, timeout):
     return False
 
 
+def settle(plane, seconds):
+    """Keep reading messages for a while without expecting anything."""
+    end = time.time() + seconds
+    while time.time() < end:
+        plane.update(0.2)
+
+
 def hold_switch(plane, pwm, seconds):
     """Keep sending the override (it times out after RC_OVERRIDE_TIME otherwise)."""
     end = time.time() + seconds
@@ -171,6 +178,7 @@ def main():
         plane.set_param("ALT_HOLD_RTL", args.alt * 100)   # cm (older name, ignored if absent)
         plane.set_param("TRIK1_ARG1", 30)                 # shorter roll so it stays over the field
         plane.set_param("TKOFF_ALT", 15)                  # short climb, then RTL takes over
+        plane.set_param("TKOFF_DIST", 40)                 # stay near home during takeoff (default 200 m)
         plane.set_param("FENCE_TYPE", 3)                  # max altitude + circle
         plane.set_param("FENCE_RADIUS", args.fence)
         plane.set_param("FENCE_ALT_MAX", 120)             # 400 ft
@@ -187,16 +195,18 @@ def main():
 
         print(f"Climbing to {args.alt:.0f} m over home")
         plane.set_mode("RTL")
-        wait_for(plane, lambda: plane.rel_alt > args.alt - 2 and plane.dist_home < args.radius * 2,
-                 "entry altitude over home", 120)
+        # LOITER circles wherever the plane is when it switches, so wait until
+        # RTL has it circling close to home before switching
+        wait_for(plane, lambda: plane.rel_alt > args.alt - 2 and plane.dist_home < args.radius * 1.3,
+                 "entry altitude over home", 180)
 
         plane.set_mode("LOITER")
-        wait_for(plane, lambda: False, "settle", 8)  # a few seconds of steady circling
+        settle(plane, 8)  # a few seconds of steady circling
 
         for i in range(args.rolls):
             print(f"Roll {i + 1} of {args.rolls}")
             fly_roll(plane, args.trick_time)
-            wait_for(plane, lambda: False, "settle", 5)
+            settle(plane, 5)
 
         print("Done, plane is loitering over home")
     except KeyboardInterrupt:
