@@ -2,70 +2,83 @@
 
 This gets a Windows machine to the point where you can fly the `plane-3d` frame in ArduPilot SITL, run the Lua aerobatics roll, and read the logs from Python.
 
-Budget about 2 hours, most of it waiting on the ArduPilot build.
+Budget about 2 hours, most of it waiting on the ArduPilot build. You need about 15 GB of disk space for everything (Ubuntu, ArduPilot and its toolchain, Python with PyTorch). Have 25 GB or more free so there is room for logs.
 
 ## 1. Install on Windows
 
 | What | Why | Where |
 |---|---|---|
-| WSL2 + Ubuntu 22.04 | ArduPilot SITL builds on Linux | PowerShell as admin: `wsl --install -d Ubuntu-22.04`, then reboot |
-| Git for Windows | Optional, if you want git outside WSL too | git-scm.com |
+| WSL2 + Ubuntu 22.04 | ArduPilot SITL builds on Linux | PowerShell as admin: `wsl --install -d Ubuntu-22.04` |
 | VS Code + "WSL" extension | Edit code that lives inside Ubuntu | code.visualstudio.com |
 | Mission Planner | Ground station: map, params, logs, joystick | ardupilot.org/planner (Windows installer) |
+| Git for Windows | Optional, if you want git outside WSL too | git-scm.com |
 | GitHub account with access to this repo | Branches and PRs | ask the repo owner to add you |
+
+`wsl --install` drops you straight into Ubuntu and asks you to create a Linux username and password. If it asks you to reboot first, do that, then open "Ubuntu 22.04" from the Start menu.
+
+Short on space on C:? Install Ubuntu on another drive with `wsl --install -d Ubuntu-22.04 --location D:\WSL\Ubuntu`.
 
 QGroundControl also works, but Mission Planner is the better fit for ArduPlane params and reviewing dataflash logs, so start there.
 
 Optional: a USB RC transmitter or gamepad so you can fly demonstration rolls by hand in SITL. Mission Planner can read it as a joystick.
 
-## 2. Let Windows see SITL (one-time)
+## 2. Build ArduPilot SITL (inside Ubuntu)
 
-Create `%UserProfile%\.wslconfig` (that is, `C:\Users\<your-username>\.wslconfig`) with:
-
-```
-[wsl2]
-networkingMode=mirrored
-```
-
-Then run `wsl --shutdown` in PowerShell. With mirrored networking, Mission Planner on Windows can connect to SITL at `127.0.0.1` with no IP juggling. This needs Windows 11 22H2 or newer. On Windows 10, skip this and use the `--out` option in step 4.
-
-## 3. Build ArduPilot SITL (inside Ubuntu)
+Ubuntu opens in your Windows user folder (`/mnt/c/Users/...`). Always work from your Ubuntu home folder (`~`) instead, since builds on the Windows drive are very slow. The first command below takes you there.
 
 ```bash
-sudo apt update && sudo apt install -y git
 cd ~
+sudo apt update && sudo apt install -y git
 git clone --recurse-submodules https://github.com/ArduPilot/ardupilot.git
 cd ardupilot
-git checkout Plane-4.6          # match the 4.6 firmware the MicoAir743 will run
+git checkout Plane-4.6          # match the 4.6 firmware our flight controller will run
 git submodule update --init --recursive
+git describe --tags             # should print something starting with ArduPlane-4.6
 Tools/environment_install/install-prereqs-ubuntu.sh -y
 . ~/.profile                    # or close and reopen the terminal
 ./waf configure --board sitl
 ./waf plane
 ```
 
-Keep the repo in the Ubuntu home folder (`~/`), not under `/mnt/c/`. Builds on the Windows drive are very slow.
+The build is done when it prints `'plane' finished successfully`. Expect 30 to 60 minutes the first time.
 
-## 4. First flight in SITL
+## 3. First flight in SITL
+
+Add the team's start location (the ARC fields at UCI) once:
+
+```bash
+mkdir -p ~/.config/ardupilot
+cat ~/ai-plane-aerobatics/sim/locations.txt >> ~/.config/ardupilot/locations.txt
+```
+
+(Adjust the path if you cloned this repo somewhere else. Run it only once, or the line gets added twice.)
+
+Then launch:
 
 ```bash
 cd ~/ardupilot/ArduPlane
-sim_vehicle.py -v ArduPlane -f plane-3d --console --map
+sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC
 ```
 
-Windows 10 (no mirrored networking): add `--out=udp:$(ip route | awk '/default/ {print $3}'):14550` so Mission Planner gets the stream.
-
-In the MAVProxy console:
+Add `-w` the very first time to start from default parameters. Wait about a minute, until the console shows GPS lock and `EKF3 ... is using GPS`. Then type these into the same terminal (the prompt reads `MANUAL>`), one at a time:
 
 ```
 mode FBWA
 arm throttle
-mode TAKEOFF        # or: rc 3 1800 to throttle up by hand
+rc 3 1800
 ```
 
-In Mission Planner, pick UDP, port 14550, Connect. You should see the plane on the map.
+The plane takes off. Once it is about 50 m up, type `mode RTL` and it circles over the start point.
 
-## 5. Run the Lua aerobatics roll (baseline)
+**Connect Mission Planner over TCP, not UDP:** in the top-right dropdown pick **TCP**, click Connect, host `127.0.0.1`, port `5762`. SITL keeps that port open for a second ground station, and it works with WSL2's default networking. The first connect takes about 30 seconds while it downloads parameters. If Windows Firewall asks about Mission Planner, click Allow.
+
+**Known quirks on WSL2:**
+
+- MAVProxy may print `Warning, time moved backwards. Restarting timer.` over and over. It does not affect the flight, and your commands still go through.
+- If keypresses start showing up as strings of numbers (for example after `wsl --shutdown`), close the terminal window and open a new one.
+- If a leftover SITL from an earlier run is still going, clear it with `pkill -f arduplane; pkill -f mavproxy` before launching again.
+
+## 4. Run the Lua aerobatics roll (baseline)
 
 ```
 param set SCR_ENABLE 1
@@ -82,7 +95,7 @@ Restart SITL again. The README next to the script (`libraries/AP_Scripting/apple
 
 Logs land in `~/ardupilot/ArduPlane/logs/*.BIN`. Do not commit them; put them on the shared drive.
 
-## 6. Python for logs and ML (inside Ubuntu)
+## 5. Python for logs and ML (inside Ubuntu)
 
 ```bash
 sudo apt install -y python3-venv
@@ -99,7 +112,7 @@ Quick check that pymavlink reads a log:
 python -c "from pymavlink import mavutil; m=mavutil.mavlink_connection('$(ls -t ~/ardupilot/ArduPlane/logs/*.BIN | head -1)'); print(m.recv_match(type='ATT'))"
 ```
 
-## 7. Later, not this week
+## 6. Later, not this week
 
 - **JSBSim** for a custom model of our airframe: install JSBSim and launch with `sim_vehicle.py --model JSBSim`. Not needed until the stock `plane-3d` model stops being good enough.
 - **Pi Zero 2 W**: Raspberry Pi OS Lite (64-bit) via Raspberry Pi Imager, SSH on, `pip install pymavlink`, then connect it to SITL over Wi-Fi UDP.
