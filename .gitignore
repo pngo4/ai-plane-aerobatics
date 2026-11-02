@@ -1,0 +1,35 @@
+# Flight logs and recordings (keep on the shared drive)
+*.BIN
+*.bin
+*.tlog
+*.tlog.raw
+*.log
+logs/
+terrain/
+eeprom.bin
+mav.parm
+*.mp4
+*.mov
+
+# Datasets and models
+data/raw/
+data/processed/
+*.csv.gz
+*.pt
+*.pth
+*.onnx
+*.zip
+runs/
+wandb/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Editors / OS
+.vscode/
+.DS_Store
+Thumbs.db
