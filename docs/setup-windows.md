@@ -42,6 +42,15 @@ Tools/environment_install/install-prereqs-ubuntu.sh -y
 
 The build is done when it prints `'plane' finished successfully`. Expect 30 to 60 minutes the first time.
 
+Then clone this repo into your Ubuntu home folder too. Get the URL from the green **Code** button on the repo's GitHub page. The repo is private, so git asks for your GitHub username and a [personal access token](https://github.com/settings/tokens) (not your password):
+
+```bash
+cd ~
+git clone <repo URL> ai-plane-aerobatics
+```
+
+If you already use GitHub Desktop on Windows, a clone under `C:\Users\<your-username>\Documents\GitHub` works too. From Ubuntu it is at `/mnt/c/Users/<your-username>/Documents/GitHub/ai-plane-aerobatics`. Use that path wherever this guide says `~/ai-plane-aerobatics`.
+
 ## 3. First flight in SITL
 
 Add the team's start location (the ARC fields at UCI) once:
@@ -51,7 +60,7 @@ mkdir -p ~/.config/ardupilot
 cat ~/ai-plane-aerobatics/sim/locations.txt >> ~/.config/ardupilot/locations.txt
 ```
 
-(Adjust the path if you cloned this repo somewhere else. Run it only once, or the line gets added twice.)
+(Run it only once, or the line gets added twice.)
 
 Then launch:
 
@@ -72,15 +81,22 @@ The plane takes off. Once it is about 50 m up, type `mode RTL` and it circles ov
 
 **Connect Mission Planner over TCP, not UDP:** in the top-right dropdown pick **TCP**, click Connect, host `127.0.0.1`, port `5762`. SITL keeps that port open for a second ground station, and it works with WSL2's default networking. The first connect takes about 30 seconds while it downloads parameters. If Windows Firewall asks about Mission Planner, click Allow.
 
-**Known quirks on WSL2:**
+**Troubleshooting issues:**
 
-- MAVProxy may print `Warning, time moved backwards. Restarting timer.` over and over. pymavlink prints it when the Linux clock jumps backward, which on WSL2 usually means two time-sync services are fighting. Try `sudo systemctl disable --now systemd-timesyncd` and relaunch. The warnings don't affect the flight, but they can garble a command you are typing, so check the echoed line before pressing Enter.
+- MAVProxy may print `Warning, time moved backwards. Restarting timer.` over and over. Try `sudo systemctl disable --now systemd-timesyncd` on a WSL terminal and relaunch. The warnings don't affect the flight, but they can garble a command you are typing, so check the echoed line before pressing Enter.
 - If keypresses start showing up as strings of numbers (for example after `wsl --shutdown`), close the terminal window and open a new one.
 - If a leftover SITL from an earlier run is still going, clear it with `pkill -f arduplane; pkill -f mavproxy` before launching again.
 
 ## 4. Run the Lua aerobatics roll (baseline)
 
-The exact parameters and steps live in [`baseline/README.md`](../baseline/README.md). In short: copy `plane_aerobatics.lua` into `~/ardupilot/ArduPlane/scripts/`, enable scripting, set up one trick on an RC switch, then trigger it from LOITER so the plane stays over the field.
+The exact parameters and steps live in [`baseline/README.md`](../baseline/README.md). In short: copy `plane_aerobatics.lua` into `~/ardupilot/ArduPlane/scripts/`, enable scripting, and set up one trick on an RC switch. Then let `sim/tools/fly_roll.py` take off, keep the plane inside a field-shaped fence and fly the roll for you:
+
+```bash
+cd ~/ai-plane-aerobatics
+python3 sim/tools/fly_roll.py --rolls 3
+```
+
+It only needs pymavlink, which the ArduPilot install already put in place.
 
 Type parameter changes **one block at a time** and wait for the prompt to come back after each `reboot`. The `TRIK_` parameters only appear after the script has run and the board has rebooted, so pasting everything at once fails with "Unable to find parameter".
 
@@ -103,7 +119,7 @@ Quick check that pymavlink reads a log:
 python -c "from pymavlink import mavutil; m=mavutil.mavlink_connection('$(ls -t ~/ardupilot/ArduPlane/logs/*.BIN | head -1)'); print(m.recv_match(type='ATT'))"
 ```
 
-## 6. Later, not this week
+## 6. For later
 
 - **JSBSim** for a custom model of our airframe: install JSBSim and launch with `sim_vehicle.py --model JSBSim`. Not needed until the stock `plane-3d` model stops being good enough.
 - **Pi Zero 2 W**: Raspberry Pi OS Lite (64-bit) via Raspberry Pi Imager, SSH on, `pip install pymavlink`, then connect it to SITL over Wi-Fi UDP.

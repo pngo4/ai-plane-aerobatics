@@ -1,19 +1,19 @@
 # Lua aerobatics baseline
 
-ArduPlane's built-in `plane_aerobatics.lua` script flies scripted maneuvers. We use it as the non-AI baseline that the learned policy is compared against. Maneuver IDs and parameters are documented in `libraries/AP_Scripting/applets/Aerobatics/FixedWing/README.md` in the ArduPilot tree.
+ArduPlane's built-in `plane_aerobatics.lua` flies scripted maneuvers. It is the non-AI baseline the learned policy is compared against. Maneuver IDs and arguments are in `libraries/AP_Scripting/applets/Aerobatics/FixedWing/README.md` in the ArduPilot tree.
 
-## Straight roll in SITL (trick on a switch)
+Tested in SITL with the `plane-3d` frame, launched with `-L ARC` (see `sim/README.md`).
 
-Tested Nov 2026 in SITL with the `plane-3d` frame, launched with `-L ARC` (see `sim/README.md`).
+## One-time setup
 
-**1. Copy the script** (Ubuntu terminal, SITL can be running):
+**1. Copy the script** (Ubuntu terminal):
 
 ```bash
 mkdir -p ~/ardupilot/ArduPlane/scripts
 cp ~/ardupilot/libraries/AP_Scripting/applets/Aerobatics/FixedWing/plane_aerobatics.lua ~/ardupilot/ArduPlane/scripts/
 ```
 
-**2. Set parameters on the ground**, in the MAVProxy terminal. Type one block at a time and wait for the prompt to return after each `reboot`:
+**2. Set parameters** in the MAVProxy terminal, on the ground. Enter one block at a time and wait for each `reboot` to finish:
 
 ```
 param set SCR_ENABLE 1
@@ -34,57 +34,54 @@ reboot
 
 ```
 param set TRIK1_ID 7
-param set TRIK1_ARG1 30
 param set TRIK1_ARG2 1
 param set RC9_OPTION 300
 param set RC10_OPTION 301
-param set AIRSPEED_CRUISE 15
-param set WP_LOITER_RAD 35
-param set RTL_ALTITUDE 40
 ```
 
-| Parameter | Value | Meaning |
-|---|---|---|
-| `TRIK1_ID` | 7 | Straight roll |
-| `TRIK1_ARG1` | 30 | Roll length in meters (short, so it stays over the field) |
-| `TRIK1_ARG2` | 1 | Number of rolls |
-| `RC9_OPTION` | 300 | Channel 9 is the trick activation switch (low = cancel, middle = ready, high = go) |
-| `RC10_OPTION` | 301 | Channel 10 selects the trick (only matters with more than one) |
-| `AIRSPEED_CRUISE` | 15 | Slower cruise (m/s) so LOITER stays over the field |
-| `WP_LOITER_RAD` | 35 | 35 m loiter circle, fits inside the field |
-| `RTL_ALTITUDE` | 40 | RTL circles at 40 m. On older firmware use `ALT_HOLD_RTL 4000` (cm) |
+`TRIK1_ID 7` is a straight roll and `TRIK1_ARG2` is the number of rolls. Channel 9 is the trick switch (1000 cancel, 1500 ready, 2000 go). Channel 10 picks the trick when there is more than one. Check with `param show TRIK1*`.
 
-Check with `param show TRIK1*`.
+## Fly it automatically
 
-## Automatic version
-
-`sim/tools/fly_roll.py` does all of step 3 for you: it takes off, climbs to 40 m over home, switches to LOITER, fires the trick and prints the altitude loss and total roll angle. It also turns on a 100 m geofence around home (breach = RTL) and a 120 m ceiling. With SITL running:
+Start SITL so the plane is on the ground, then from the repo folder:
 
 ```bash
-python3 ~/ai-plane-aerobatics/sim/tools/fly_roll.py --rolls 3
+python3 sim/tools/fly_roll.py --rolls 3
 ```
 
-It connects on TCP 5763, so MAVProxy and Mission Planner stay connected. Ctrl+C cancels the trick and sends the plane home.
+The script uploads a field-shaped geofence (breach = RTL), takes off, and climbs to 40 m circling home in RTL. For each roll it waits until the plane is heading along the field, switches to FBWA, flips the trick switch, and goes back to RTL once the wings are level. It prints altitude loss, total roll angle and the farthest distance from home. It connects on TCP 5763, so MAVProxy and Mission Planner stay connected. Ctrl+C cancels and sends the plane home.
 
-## Manual version
+| Option | Default | Meaning |
+|---|---|---|
+| `--rolls` | 1 | Number of rolls |
+| `--alt` | 40 | Entry altitude above home (m) |
+| `--speed` | 12 | Cruise airspeed (m/s) |
+| `--radius` | 25 | Circle radius around home (m) |
+| `--roll-length` | 20 | Distance flown during the roll (m) |
+| `--axis` | 120 | Field long-axis heading (deg) |
+| `--fence-length`, `--fence-width` | 300, 160 | Fence rectangle size (m), centered on home along `--axis` |
+| `--fence-shift` | 0 | Moves the fence along the axis (m), positive toward `--axis` |
 
-**3. Fly it.** Standard entry altitude is **40 m** above home. It is low enough to stay realistic for a small foamie and still leaves 20 m of margin under the 20 m altitude-loss limit per roll.
+## Fly it by hand
 
+Set the same values the script uses, then take off and climb (MAVProxy):
 
 ```
+param set TRIK1_ARG1 20
+param set AIRSPEED_CRUISE 12
+param set RTL_RADIUS 25
+param set RTL_ALTITUDE 40
 rc 9 1500
 mode FBWA
 arm throttle
 rc 3 1800
 ```
 
-At 40 m (type `mode RTL` and let it settle at 40 m first, or switch at 40 m during the climb):
+Then `mode RTL`, wait until it circles home at 40 m, and when it is heading along the field:
 
 ```
-mode LOITER
+mode FBWA
 rc 9 2000
 ```
 
-The plane flies one roll along its current heading, then returns to LOITER. `rc 9 1500` re-arms the switch, `rc 9 2000` runs it again, `rc 9 1000` cancels. `mode RTL` brings it home.
-
-`rc <channel> <value>` fakes an RC transmitter input: about 1000 is low, 1500 is the middle, 2000 is high.
+After the roll, `rc 9 1500` re-arms the switch and `mode RTL` brings it back. `rc <channel> <value>` fakes a transmitter input (about 1000 low, 1500 middle, 2000 high).

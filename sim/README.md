@@ -18,3 +18,9 @@ sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC
 | Name | Where | Notes |
 |---|---|---|
 | `ARC` | ARC fields (Anteater Recreation Center), UC Irvine | Middle of the field. Heading 120 runs along the field's long axis (NW to SE). Altitude 20 m is approximate. |
+
+## Tools
+
+| Script | What it does |
+|---|---|
+| `tools/fly_roll.py` | Takes off, circles home and flies the Lua aerobatics roll automatically inside a field-shaped geofence. See `baseline/README.md`. |
