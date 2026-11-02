@@ -40,6 +40,7 @@ param set RC9_OPTION 300
 param set RC10_OPTION 301
 param set AIRSPEED_CRUISE 15
 param set WP_LOITER_RAD 60
+param set ALT_HOLD_RTL 4000
 ```
 
 | Parameter | Value | Meaning |
@@ -51,10 +52,12 @@ param set WP_LOITER_RAD 60
 | `RC10_OPTION` | 301 | Channel 10 selects the trick (only matters with more than one) |
 | `AIRSPEED_CRUISE` | 15 | Slower cruise (m/s) so LOITER stays over the field |
 | `WP_LOITER_RAD` | 60 | 60 m loiter circle |
+| `ALT_HOLD_RTL` | 4000 | RTL circles at 40 m (value in cm) |
 
 Check with `param show TRIK1*`.
 
-**3. Fly it:**
+**3. Fly it.** Standard entry altitude is **40 m** above home. It is low enough to stay realistic for a small foamie and still leaves 20 m of margin under the 20 m altitude-loss limit per roll.
+
 
 ```
 rc 9 1500
@@ -63,7 +66,7 @@ arm throttle
 rc 3 1800
 ```
 
-Above about 80 m:
+At 40 m (type `mode RTL` and let it settle at 40 m first, or switch at 40 m during the climb):
 
 ```
 mode LOITER
