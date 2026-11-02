@@ -49,7 +49,8 @@ def parse_args():
 class Plane:
     def __init__(self, url):
         print(f"Connecting to {url} ...")
-        self.m = mavutil.mavlink_connection(url, source_system=250)
+        # ArduPilot only accepts RC overrides from the GCS system ID (SYSID_MYGCS, default 255)
+        self.m = mavutil.mavlink_connection(url, source_system=255)
         self.m.wait_heartbeat()
         print(f"Connected to system {self.m.target_system}")
         # 10 Hz of everything is plenty for monitoring
