@@ -32,7 +32,7 @@ THROTTLE_CHANNEL = 3
 SWITCH_CANCEL = 1000
 SWITCH_READY = 1500
 SWITCH_GO = 2000
-FBWA_THROTTLE = 1600       # held only for the moment the plane is in FBWA before the trick
+FBWA_THROTTLE = 1450       # held only for the moment the plane is in FBWA before the trick
 
 
 def parse_args():
@@ -125,6 +125,16 @@ class Plane:
                     self.trick_started = True
                 if "finishing" in text or "trick aborted" in text:
                     self.trick_done = True
+
+    def get_param(self, name, timeout=3):
+        """Read one parameter; None if the autopilot doesn't have it."""
+        self.m.param_fetch_one(name)
+        end = time.time() + timeout
+        while time.time() < end:
+            msg = self.m.recv_match(type="PARAM_VALUE", blocking=True, timeout=0.5)
+            if msg is not None and msg.param_id == name:
+                return msg.param_value
+        return None
 
     def set_param(self, name, value):
         self.m.param_set_send(name, value)
@@ -262,7 +272,7 @@ def fly_roll(plane, args):
 
     plane.set_mode("FBWA")
     # Give FBWA a moment to level the wings, so the roll starts from level flight
-    level_end = time.time() + 1.0
+    level_end = time.time() + 0.5
     while time.time() < level_end:
         plane.override(SWITCH_READY, FBWA_THROTTLE)
         plane.update(0.1)
@@ -282,8 +292,8 @@ def fly_roll(plane, args):
     while time.time() < end and not plane.fence_breached:
         # Don't let the plane fly a long straight line if the trick never
         # starts or runs long: go home instead of hitting the fence.
-        if not plane.trick_started and time.time() - fired > 3:
-            print("  Trick did not start within 3 s, going home")
+        if not plane.trick_started and time.time() - fired > 1.5:
+            print("  Trick did not start, going home")
             break
         if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > max_run:
             print(f"  Flew more than {max_run:.0f} m straight, going home")
@@ -325,6 +335,14 @@ def fly_roll(plane, args):
 def main():
     args = parse_args()
     plane = Plane(args.connect)
+
+    # The trick needs the Lua script and its parameters. They live next to the
+    # folder sim_vehicle.py was started from, so a launch from another folder
+    # comes up without them and the plane would just fly straight.
+    if plane.get_param("TRIK1_ID") is None:
+        sys.exit("The aerobatics script isn't running in this SITL (no TRIK1_ID parameter).\n"
+                 "Start sim_vehicle.py from ~/ardupilot/ArduPlane, or redo the one-time\n"
+                 "setup in baseline/README.md for the folder you start it from.")
 
     try:
         print("Setting parameters")
