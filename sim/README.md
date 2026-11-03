@@ -15,7 +15,7 @@ Then launch with `-L <name>`, for example:
 sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC
 ```
 
-Or use `./sim/tools/start_sitl.sh`, which does this from the right folder and turns on the FlightGear view.
+Or just run `./aero sim` from the repo folder, which does this from the right folder and opens FlightGear too.
 
 | Name | Where | Notes |
 |---|---|---|

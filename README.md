@@ -20,6 +20,15 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 
 ## Getting started
 
+```bash
+./aero setup     # one time: ArduPilot SITL, aerobatics script, Python env
+./aero sim       # FlightGear + SITL at the ARC field
+./aero roll      # in a second terminal: fly the Lua roll
+./aero view      # 3D replay of the newest log
+```
+
+`./aero` with no arguments lists every command. New repeatable steps get added to it as the project grows.
+
 1. Windows setup (WSL2, ArduPilot SITL, Mission Planner, Python): [docs/setup-windows.md](docs/setup-windows.md).
 2. Fly the baseline roll in SITL: [baseline/README.md](baseline/README.md).
 3. See the flight in 3D: [docs/3d-viewing.md](docs/3d-viewing.md).

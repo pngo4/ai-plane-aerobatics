@@ -1,0 +1,184 @@
+#!/bin/bash
+# One entry point for the project's repeatable steps. Run from the repo folder:
+#
+#   ./aero setup          one-time setup (ArduPilot SITL, aerobatics script, Python env)
+#   ./aero sim            FlightGear view + SITL at the ARC field
+#   ./aero roll [opts]    fly the Lua roll (options go to sim/tools/fly_roll.py)
+#   ./aero view [log]     3D replay of a log in the browser (default: newest SITL log)
+#   ./aero stop           stop a leftover SITL / MAVProxy
+#
+# Works in Ubuntu (including WSL2 on Windows) and on macOS.
+# To add a step: write a cmd_<name> function and list it in usage().
+
+set -e
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ARDUPILOT_DIR="${ARDUPILOT_DIR:-$HOME/ardupilot}"
+ARDUPILOT_TAG="Plane-4.6.3"            # match the flight controller firmware
+VENV="${AERO_VENV:-$HOME/venvs/aero}"
+ARC_LINE="ARC=$(grep '^ARC=' "$REPO/sim/locations.txt" | cut -d= -f2)"
+
+usage() {
+    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+ok()   { printf '   ok: %s\n' "$*"; }
+die()  { printf '\n\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
+
+is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
+is_mac() { [ "$(uname)" = "Darwin" ]; }
+
+python_bin() {
+    if [ -x "$VENV/bin/python" ]; then echo "$VENV/bin/python"; else echo python3; fi
+}
+
+# ------------------------------------------------------------------ setup
+
+cmd_setup() {
+    if is_wsl && [[ "$REPO" == /mnt/* ]]; then
+        echo "Note: the repo is on the Windows drive. That's fine for these scripts;"
+        echo "ArduPilot itself goes in $ARDUPILOT_DIR (Linux side), which builds much faster."
+    fi
+
+    say "1/6 ArduPilot source ($ARDUPILOT_TAG) in $ARDUPILOT_DIR"
+    if [ ! -d "$ARDUPILOT_DIR/.git" ]; then
+        command -v git >/dev/null || { is_mac && die "Install git (xcode-select --install)"; sudo apt-get update && sudo apt-get install -y git; }
+        git clone --recurse-submodules --branch "$ARDUPILOT_TAG" \
+            https://github.com/ArduPilot/ardupilot.git "$ARDUPILOT_DIR"
+    else
+        have=$(git -C "$ARDUPILOT_DIR" describe --tags 2>/dev/null || echo unknown)
+        if [ "$have" = "$ARDUPILOT_TAG" ]; then
+            ok "already at $have"
+        else
+            echo "   ArduPilot is at '$have', the team uses $ARDUPILOT_TAG."
+            echo "   To switch (then rerun ./aero setup):"
+            echo "     cd $ARDUPILOT_DIR && git fetch --tags && git checkout $ARDUPILOT_TAG && git submodule update --init --recursive && ./waf clean"
+        fi
+    fi
+
+    say "2/6 Build tools"
+    if command -v sim_vehicle.py >/dev/null 2>&1 || \
+       grep -qs "Tools/autotest" "$HOME/.profile" "$HOME/.bash_profile" "$HOME/.zshrc"; then
+        ok "ArduPilot prerequisites installed"
+    else
+        if is_mac; then
+            "$ARDUPILOT_DIR/Tools/environment_install/install-prereqs-mac.sh" -y
+        else
+            "$ARDUPILOT_DIR/Tools/environment_install/install-prereqs-ubuntu.sh" -y
+        fi
+    fi
+    # shellcheck disable=SC1090
+    [ -f "$HOME/.profile" ] && . "$HOME/.profile" >/dev/null 2>&1 || true
+    export PATH="$ARDUPILOT_DIR/Tools/autotest:$PATH"
+
+    say "3/6 Build ArduPlane SITL"
+    if [ -x "$ARDUPILOT_DIR/build/sitl/bin/arduplane" ]; then
+        ok "build/sitl/bin/arduplane exists (rebuild with: cd $ARDUPILOT_DIR && ./waf plane)"
+    else
+        echo "   First build takes 30-60 minutes."
+        (cd "$ARDUPILOT_DIR" && ./waf configure --board sitl && ./waf plane)
+    fi
+
+    say "4/6 Lua aerobatics script"
+    mkdir -p "$ARDUPILOT_DIR/ArduPlane/scripts"
+    src="$ARDUPILOT_DIR/libraries/AP_Scripting/applets/Aerobatics/FixedWing/plane_aerobatics.lua"
+    dst="$ARDUPILOT_DIR/ArduPlane/scripts/plane_aerobatics.lua"
+    if [ -f "$dst" ]; then ok "already in ArduPlane/scripts"; else cp "$src" "$dst"; ok "copied"; fi
+    echo "   (its parameters are set the first time you run ./aero roll)"
+
+    say "5/6 ARC start location"
+    loc="$HOME/.config/ardupilot/locations.txt"
+    mkdir -p "$(dirname "$loc")"; touch "$loc"
+    if grep -q '^ARC=' "$loc"; then
+        sed -i.bak "s/^ARC=.*/$ARC_LINE/" "$loc" && rm -f "$loc.bak"
+    else
+        echo "$ARC_LINE" >> "$loc"
+    fi
+    ok "$ARC_LINE"
+
+    say "6/6 Python environment in $VENV"
+    if [ ! -x "$VENV/bin/python" ]; then
+        if ! is_mac && ! python3 -m venv --help >/dev/null 2>&1; then
+            sudo apt-get install -y python3-venv
+        fi
+        python3 -m venv "$VENV"
+    fi
+    "$VENV/bin/pip" install -q --upgrade pip
+    # CPU build of PyTorch first, so stable-baselines3 doesn't pull the large GPU build
+    "$VENV/bin/pip" show torch >/dev/null 2>&1 || \
+        "$VENV/bin/pip" install -q torch --index-url https://download.pytorch.org/whl/cpu
+    "$VENV/bin/pip" install -q -r "$REPO/requirements.txt"
+    ok "packages installed"
+
+    say "Done"
+    echo "Windows-side programs (FlightGear, Mission Planner) are installed by hand: see docs/setup-windows.md."
+    echo "Next: ./aero sim   (then ./aero roll in a second terminal)"
+}
+
+# ------------------------------------------------------------------ sim
+
+start_flightgear() {
+    if is_wsl; then
+        # FlightGear runs on Windows; start it there and come straight back.
+        bat=$(wslpath -w "$REPO/sim/tools/fg_view.bat")
+        (cd /mnt/c && cmd.exe /c start "FlightGear" "$bat") >/dev/null 2>&1 \
+            || echo "Could not start FlightGear from WSL. Double-click sim\\tools\\fg_view.bat instead."
+    elif is_mac || command -v fgfs >/dev/null; then
+        nohup "$REPO/sim/tools/fg_view.sh" >/dev/null 2>&1 &
+    else
+        echo "FlightGear not found, starting SITL without the 3D view."
+        return 1
+    fi
+}
+
+cmd_sim() {
+    local fg=1
+    if [ "$1" = "--no-fg" ]; then fg=0; shift; fi
+    if pgrep -f 'build/sitl/bin/arduplane' >/dev/null; then
+        die "SITL is already running. Stop it with: ./aero stop"
+    fi
+    if [ $fg = 1 ]; then
+        say "Starting FlightGear (first load takes a minute)"
+        start_flightgear || fg=0
+    fi
+    say "Starting SITL. MAVProxy runs in this terminal; use a second one for ./aero roll"
+    if [ $fg = 1 ]; then
+        exec "$REPO/sim/tools/start_sitl.sh" "$@"
+    else
+        exec "$REPO/sim/tools/start_sitl.sh" --no-fg "$@"
+    fi
+}
+
+# ------------------------------------------------------------------ fly / view
+
+cmd_roll() {
+    exec "$(python_bin)" "$REPO/sim/tools/fly_roll.py" "$@"
+}
+
+cmd_view() {
+    local log="$1"
+    if [ -z "$log" ] || [[ "$log" == -* ]]; then
+        log=$(ls -t "$ARDUPILOT_DIR"/ArduPlane/logs/*.BIN 2>/dev/null | head -1)
+        [ -n "$log" ] || die "No logs in $ARDUPILOT_DIR/ArduPlane/logs yet. Fly first, or give a log path."
+        echo "Newest log: $log"
+    else
+        shift
+    fi
+    exec "$(python_bin)" "$REPO/sim/tools/view3d.py" "$log" "$@"
+}
+
+cmd_stop() {
+    pkill -f 'build/sitl/bin/arduplane' && ok "stopped SITL" || ok "SITL wasn't running"
+    pkill -f mavproxy.py && ok "stopped MAVProxy" || true
+}
+
+# ------------------------------------------------------------------ main
+
+cmd="${1:-help}"
+shift || true
+case "$cmd" in
+    setup|sim|roll|view|stop) "cmd_$cmd" "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage; die "unknown command '$cmd'" ;;
+esac

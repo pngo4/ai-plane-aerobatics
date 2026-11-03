@@ -22,6 +22,8 @@ SITL streams the plane's position and attitude to [FlightGear](https://www.fligh
 
 ### Every time
 
+The short version: `./aero sim` from the repo folder starts FlightGear and SITL together, then `./aero roll` in a second terminal. The steps below are what it does.
+
 **1. Start FlightGear first.** From the repo folder:
 
 - Windows: double-click `sim\tools\fg_view.bat`, or run it from a Windows terminal. When Windows Firewall asks about FlightGear, allow both private **and public** networks. WSL's network counts as public, and without this the plane never shows up.
@@ -49,7 +51,7 @@ On Mac, Linux, or WSL with mirrored networking, leave off `-A "--fg $WIN_IP"`.
 
 </details>
 
-**3. Fly** as usual, for example `python3 sim/tools/fly_roll.py`. The plane in FlightGear moves with SITL.
+**3. Fly** as usual, for example `./aero roll` in a second terminal. The plane in FlightGear moves with SITL.
 
 ### Using the FlightGear window
 

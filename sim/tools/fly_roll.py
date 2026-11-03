@@ -67,7 +67,7 @@ class Plane:
     def __init__(self, url):
         print(f"Connecting to {url} ...")
         # ArduPilot only accepts RC overrides from the GCS system ID (SYSID_MYGCS, default 255)
-        self.m = mavutil.mavlink_connection(url, source_system=255)
+        self.m = mavutil.mavlink_connection(url, source_system=255, autoreconnect=True)
         self.wait_vehicle()
         self.m.mav.request_data_stream_send(self.m.target_system, self.m.target_component,
                                             mavutil.mavlink.MAV_DATA_STREAM_ALL, 10, 1)
@@ -139,6 +139,27 @@ class Plane:
     def set_param(self, name, value):
         self.m.param_set_send(name, value)
         time.sleep(0.2)
+
+    def reboot(self):
+        """Reboot the autopilot and wait until it is back."""
+        self.m.mav.command_long_send(self.m.target_system, self.m.target_component,
+                                     mavutil.mavlink.MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN,
+                                     0, 1, 0, 0, 0, 0, 0, 0)
+        time.sleep(5)
+        while self.m.recv_match(blocking=False) is not None:
+            pass  # drop messages from before the reboot
+        self.wait_vehicle()
+        self.m.mav.request_data_stream_send(self.m.target_system, self.m.target_component,
+                                            mavutil.mavlink.MAV_DATA_STREAM_ALL, 10, 1)
+
+    def wait_param(self, name, timeout=20):
+        """Poll for a parameter that a Lua script creates after boot."""
+        end = time.time() + timeout
+        while time.time() < end:
+            value = self.get_param(name, timeout=2)
+            if value is not None:
+                return value
+        return None
 
     def set_mode(self, mode):
         self.m.set_mode(mode)
@@ -332,17 +353,53 @@ def fly_roll(plane, args):
     return True
 
 
+def setup_aerobatics(plane):
+    """Make sure scripting and trick 1 (axial roll on RC9) are set up.
+
+    Does the one-time parameter steps from baseline/README.md, with the
+    reboots in between, only for the parts that are missing.
+    """
+    if plane.get_param("TRIK1_ID") == 7 and plane.get_param("RC9_OPTION") == 300:
+        return
+    if plane.m.motors_armed():
+        sys.exit("The aerobatics parameters are missing and the plane is armed. "
+                 "Land and disarm, then run this again.")
+    print("Setting up the aerobatics script parameters (one time, a few reboots)")
+    if plane.get_param("SCR_ENABLE") != 1:
+        plane.set_param("SCR_ENABLE", 1)
+        plane.set_param("SCR_HEAP_SIZE", 300000)
+        plane.set_param("SCR_VM_I_COUNT", 200000)
+        print("  scripting on, rebooting")
+        plane.reboot()
+    trik_enable = plane.wait_param("TRIK_ENABLE")
+    if trik_enable is None:
+        # The script makes this parameter when it loads.
+        sys.exit("plane_aerobatics.lua didn't load. It must be in ArduPlane/scripts/ next to\n"
+                 "where SITL is started: run ./aero setup, and start SITL with ./aero sim.")
+    if trik_enable != 1:
+        plane.set_param("TRIK_ENABLE", 1)
+        print("  tricks on, rebooting")
+        plane.reboot()
+    if plane.wait_param("TRIK_COUNT") != 1:
+        plane.set_param("TRIK_COUNT", 1)
+        print("  one trick slot, rebooting")
+        plane.reboot()
+    if plane.wait_param("TRIK1_ID") is None:
+        sys.exit("TRIK1_ID didn't appear after the reboot. Check the SITL console.")
+    plane.set_param("TRIK1_ID", 7)        # axial roll
+    plane.set_param("TRIK1_ARG2", 1)      # one roll per trick
+    plane.set_param("RC9_OPTION", 300)    # trick switch
+    plane.set_param("RC10_OPTION", 301)   # trick selector
+    if plane.get_param("TRIK1_ID") != 7:
+        sys.exit("Could not set TRIK1_ID. Check the SITL console.")
+    print("  aerobatics ready")
+
+
 def main():
     args = parse_args()
     plane = Plane(args.connect)
 
-    # The trick needs the Lua script and its parameters. They live next to the
-    # folder sim_vehicle.py was started from, so a launch from another folder
-    # comes up without them and the plane would just fly straight.
-    if plane.get_param("TRIK1_ID") is None:
-        sys.exit("The aerobatics script isn't running in this SITL (no TRIK1_ID parameter).\n"
-                 "Start sim_vehicle.py from ~/ardupilot/ArduPlane, or redo the one-time\n"
-                 "setup in baseline/README.md for the folder you start it from.")
+    setup_aerobatics(plane)
 
     try:
         print("Setting parameters")

@@ -6,6 +6,10 @@ Tested in SITL with the `plane-3d` frame, launched with `-L ARC` (see `sim/READM
 
 ## One-time setup
 
+`./aero setup` copies the script into `~/ardupilot/ArduPlane/scripts/`, and the first `./aero roll` sets the parameters below (with the reboots in between). The manual steps are here for reference.
+
+<details><summary>Manual setup</summary>
+
 **1. Copy the script** (Ubuntu terminal):
 
 ```bash
@@ -41,12 +45,14 @@ param set RC10_OPTION 301
 
 `TRIK1_ID 7` is a straight roll and `TRIK1_ARG2` is the number of rolls. Channel 9 is the trick switch (1000 cancel, 1500 ready, 2000 go). Channel 10 picks the trick when there is more than one. Check with `param show TRIK1*`.
 
+</details>
+
 ## Fly it automatically
 
-Start SITL so the plane is on the ground (`./sim/tools/start_sitl.sh` from the repo folder, which launches from `~/ardupilot/ArduPlane` where the script and parameters live), then:
+Start SITL with `./aero sim` (from the repo folder), then in a second terminal:
 
 ```bash
-python3 sim/tools/fly_roll.py --rolls 3
+./aero roll --rolls 3
 ```
 
 The script uploads a field-shaped geofence (breach = RTL), takes off, and climbs to 40 m circling home in RTL. For each roll it waits until the plane is heading along the field, switches to FBWA, flips the trick switch, and goes back to RTL once the wings are level. It prints altitude loss, total roll angle and the farthest distance from home. It connects on TCP 5763, so MAVProxy and Mission Planner stay connected. Ctrl+C cancels and sends the plane home.
