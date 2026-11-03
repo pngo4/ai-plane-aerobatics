@@ -1,0 +1,4 @@
+# Shell scripts must keep LF endings to run in WSL/Linux/Mac; batch files use CRLF.
+*.sh text eol=lf
+*.py text eol=lf
+*.bat text eol=crlf

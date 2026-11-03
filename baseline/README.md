@@ -43,7 +43,7 @@ param set RC10_OPTION 301
 
 ## Fly it automatically
 
-Start SITL so the plane is on the ground, then from the repo folder:
+Start SITL so the plane is on the ground (`./sim/tools/start_sitl.sh` from the repo folder, which launches from `~/ardupilot/ArduPlane` where the script and parameters live), then:
 
 ```bash
 python3 sim/tools/fly_roll.py --rolls 3

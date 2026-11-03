@@ -16,7 +16,9 @@ SITL streams the plane's position and attitude to [FlightGear](https://www.fligh
 ### One-time setup
 
 1. Install FlightGear from https://www.flightgear.org/download/. On Windows, use the normal Windows installer, not the Ubuntu one. On a Mac, drag `FlightGear.app` into Applications.
-2. The first run downloads scenery for the field (TerraSync), so the ground may be blank for a minute.
+2. The very first launch unpacks FlightGear's data files ("Setup required data files"). This can sit on one file name for a long time while Windows Defender scans. Let it finish, and only cancel if Task Manager shows no disk activity for about 15 minutes.
+3. The first flight at the field also downloads the scenery tile ("downloading scenery" on the splash screen), which takes a minute or two.
+4. Don't use the FlightGear launcher window. It doesn't know about SITL. Always start FlightGear with the script below.
 
 ### Every time
 
@@ -27,22 +29,25 @@ SITL streams the plane's position and attitude to [FlightGear](https://www.fligh
 
 FlightGear opens over the ARC field and waits for SITL.
 
-**2. Start SITL with the view turned on** (Ubuntu terminal).
-
-Windows (WSL2), where SITL has to send to the Windows side:
+**2. Start SITL** (Ubuntu or Mac terminal, from the repo folder):
 
 ```bash
-WIN_IP=$(ip route show default | awk '{print $3}')
+./sim/tools/start_sitl.sh
+```
+
+This starts plane-3d at the ARC field with the FlightGear view on. On WSL2 it also sends the view to Windows' address, unless WSL uses mirrored networking. It always launches from `~/ardupilot/ArduPlane`, because that's where the aerobatics script and saved parameters live; SITL started from another folder has neither, and the trick never fires. Extra options are passed on to `sim_vehicle.py`, and `--no-fg` turns the view off.
+
+<details><summary>The same thing by hand</summary>
+
+```bash
+cd ~/ardupilot/ArduPlane
+WIN_IP=$(ip route show default | awk '{print $3}')    # WSL2 only
 sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC --enable-fgview -A "--fg $WIN_IP"
 ```
 
-If your WSL uses mirrored networking (`networkingMode=mirrored` in `.wslconfig`), leave off the `-A "--fg $WIN_IP"` part.
+On Mac, Linux, or WSL with mirrored networking, leave off `-A "--fg $WIN_IP"`.
 
-Mac or Linux, with SITL and FlightGear on the same machine:
-
-```bash
-sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC --enable-fgview
-```
+</details>
 
 **3. Fly** as usual, for example `python3 sim/tools/fly_roll.py`. The plane in FlightGear moves with SITL.
 
@@ -52,11 +57,12 @@ sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC --enable-fgview
 - `x` / `Shift+x` zooms in and out. Drag with the right mouse button to look around.
 - The plane model is the Rascal, an R/C plane that ships with ArduPilot. The scripts find it in `~/ardupilot` (inside WSL on Windows). If they can't find it, they fall back to FlightGear's built-in Cessna. Only the motion comes from SITL; the model is just the picture. `--aircraft=ufo` after the script name swaps in another model.
 - The scenery comes from map data, not satellite photos, so the campus shows up as generic terrain. The field location and height are right, but it won't look like UCI.
-- FlightGear's ground height can differ a few meters from SITL's, so on the runway the plane may look slightly sunk or floating. In the air this doesn't matter.
+- The ARC start altitude in `sim/locations.txt` (45 m) matches FlightGear's ground there. If you set up your locations file before this, update the ARC line in `~/.config/ardupilot/locations.txt` too, or the plane starts underground in FlightGear: `sed -i 's/^ARC=.*/ARC=33.64311,-117.82610,45,120/' ~/.config/ardupilot/locations.txt`
+- The "out of fuel" and cabin temperature messages come from the model's own systems. FlightGear isn't flying it, so ignore them.
 
 ### If the plane doesn't show up
 
-- Start FlightGear before SITL, and check that SITL was started with `--enable-fgview`.
+- Check the ArduPlane window (the one SITL opens) for a line like `FGView: 172.x.x.1:5503`. If it's missing, SITL was started without the view.
 - On Windows, check the firewall: Windows Security > Firewall > Allow an app, and make sure FlightGear (`fgfs.exe`) is ticked for Public.
 - Check `WIN_IP` with `echo $WIN_IP`. It should look like `172.x.x.1`.
 - As a fallback, FlightGear can also run inside Ubuntu (`sudo apt install flightgear`, then `./sim/tools/fg_view.sh`, with no `-A` part). It is slower because WSL draws the window.
