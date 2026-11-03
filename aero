@@ -122,8 +122,15 @@ start_flightgear() {
     if is_wsl; then
         # FlightGear runs on Windows; start it there and come straight back.
         bat=$(wslpath -w "$REPO/sim/tools/fg_view.bat")
+        # Hand FlightGear ArduPilot's Rascal R/C model from this Ubuntu install, so it
+        # doesn't depend on which WSL distro is the Windows default.
+        local args=""
+        if [ -f "$ARDUPILOT_DIR/Tools/autotest/aircraft/Rascal/Rascal110-JSBSim-set.xml" ]; then
+            air=$(wslpath -w "$ARDUPILOT_DIR/Tools/autotest/aircraft")
+            args=" -ArgumentList '--fg-aircraft=$air','--aircraft=Rascal110-JSBSim'"
+        fi
         # (cmd.exe's "start" mangles quoted arguments from WSL, so use PowerShell.)
-        (cd /mnt/c && powershell.exe -NoProfile -Command "Start-Process -FilePath '$bat'") \
+        (cd /mnt/c && powershell.exe -NoProfile -Command "Start-Process -FilePath '$bat'$args") \
             >/dev/null 2>&1 \
             || echo "Could not start FlightGear from WSL. Double-click sim\\tools\\fg_view.bat instead."
     elif is_mac || command -v fgfs >/dev/null; then

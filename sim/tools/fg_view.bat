@@ -17,7 +17,9 @@ set "AIRCRAFT=--aircraft=c172p"
 set "AIRDIR="
 for /f "usebackq delims=" %%P in (`wsl.exe -e sh -c "wslpath -w ~/ardupilot/Tools/autotest/aircraft 2>/dev/null"`) do set "AIRDIR=%%P"
 if defined AIRDIR if exist "%AIRDIR%\Rascal\Rascal110-JSBSim-set.xml" set "AIRCRAFT=--fg-aircraft=%AIRDIR% --aircraft=Rascal110-JSBSim"
-echo Plane model: %AIRCRAFT%
+REM ./aero sim passes its own --fg-aircraft/--aircraft options; those win.
+echo %* | find "--aircraft" >nul && set "AIRCRAFT="
+echo Plane model: %AIRCRAFT% %*
 echo Waiting for SITL on UDP port 5503 ...
 
 REM Start over the ARC field (sim/locations.txt). SITL moves the plane once it connects.
