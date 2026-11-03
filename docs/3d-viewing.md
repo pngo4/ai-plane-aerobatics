@@ -50,7 +50,8 @@ sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC --enable-fgview
 
 - `v` cycles the camera views. The chase and "Helicopter" views are the best for watching a roll. `Ctrl+v` goes back to the cockpit.
 - `x` / `Shift+x` zooms in and out. Drag with the right mouse button to look around.
-- The model is FlightGear's built-in Cessna, since it ships with every install. Only the motion matters. `fg_view.bat --aircraft=ufo` (or `fg_view.sh --aircraft=ufo`) swaps in a different model.
+- The plane model is the Rascal, an R/C plane that ships with ArduPilot. The scripts find it in `~/ardupilot` (inside WSL on Windows). If they can't find it, they fall back to FlightGear's built-in Cessna. Only the motion comes from SITL; the model is just the picture. `--aircraft=ufo` after the script name swaps in another model.
+- The scenery comes from map data, not satellite photos, so the campus shows up as generic terrain. The field location and height are right, but it won't look like UCI.
 - FlightGear's ground height can differ a few meters from SITL's, so on the runway the plane may look slightly sunk or floating. In the air this doesn't matter.
 
 ### If the plane doesn't show up

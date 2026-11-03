@@ -79,6 +79,8 @@ class Plane:
         self.home_from_ap = False
         self.fence_breached = False
         self.trick_done = False
+        self.trick_started = False
+        self.pos = None
 
     def wait_vehicle(self):
         """Wait for the autopilot's heartbeat (not another ground station's)."""
@@ -105,6 +107,7 @@ class Plane:
                 lat, lon = msg.lat / 1e7, msg.lon / 1e7
                 if self.home is None:
                     self.home = (lat, lon)  # until the autopilot reports its real home
+                self.pos = (lat, lon)
                 self.dist_home = distance_m(self.home, (lat, lon))
             elif t == "HOME_POSITION":
                 self.home = (msg.latitude / 1e7, msg.longitude / 1e7)
@@ -118,6 +121,8 @@ class Plane:
                 text = msg.text.lower()
                 if "fence breached" in text:
                     self.fence_breached = True
+                if "started" in text or text.startswith("starting"):
+                    self.trick_started = True
                 if "finishing" in text or "trick aborted" in text:
                     self.trick_done = True
 
@@ -243,6 +248,7 @@ def fly_roll(plane, args):
     """Line up with the field axis, fire the trick from FBWA, measure it, go back to RTL."""
     plane.fence_breached = False
     plane.trick_done = False
+    plane.trick_started = False
 
     # Arm the switch in the middle position while still circling in RTL
     for _ in range(10):
@@ -268,9 +274,20 @@ def fly_roll(plane, args):
     last_roll = plane.roll
     max_dist = plane.dist_home
     level_since = None
+    entry_pos = plane.pos
+    max_run = args.roll_length + 40   # roll plus entry and recovery, m
+    fired = time.time()
 
     end = time.time() + args.trick_time
     while time.time() < end and not plane.fence_breached:
+        # Don't let the plane fly a long straight line if the trick never
+        # starts or runs long: go home instead of hitting the fence.
+        if not plane.trick_started and time.time() - fired > 3:
+            print("  Trick did not start within 3 s, going home")
+            break
+        if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > max_run:
+            print(f"  Flew more than {max_run:.0f} m straight, going home")
+            break
         plane.override(SWITCH_GO, FBWA_THROTTLE)
         plane.update(0.1)
         d = plane.roll - last_roll

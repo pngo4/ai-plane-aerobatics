@@ -13,13 +13,20 @@ else
     exit 1
 fi
 echo "Using $FGFS"
+
+# Plane model: the Rascal R/C plane that ships with ArduPilot, else FlightGear's Cessna.
+AIRDIR="${ARDUPILOT_DIR:-$HOME/ardupilot}/Tools/autotest/aircraft"
+if [ -f "$AIRDIR/Rascal/Rascal110-JSBSim-set.xml" ]; then
+    set -- --fg-aircraft="$AIRDIR" --aircraft=Rascal110-JSBSim "$@"
+else
+    set -- --aircraft=c172p "$@"
+fi
 echo "Waiting for SITL on UDP port 5503 ..."
 
 # Start over the ARC field (sim/locations.txt). SITL moves the plane once it connects.
 exec "$FGFS" \
     --native-fdm=socket,in,10,,5503,udp \
     --fdm=external \
-    --aircraft=c172p \
     --lat=33.64311 --lon=-117.82610 --heading=120 \
     --enable-terrasync \
     --timeofday=noon \
