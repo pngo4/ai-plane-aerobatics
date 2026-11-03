@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  :root { --bg:#0f1720; --panel:rgba(15,23,32,.82); --text:#e8eef4; --muted:#93a4b5; --accent:#4fb3ff; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+               font:14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow:hidden; }
+  #view { position:fixed; inset:0; }
+  .panel { position:fixed; background:var(--panel); border-radius:10px; padding:10px 12px; }
+  #info { top:12px; left:12px; min-width:190px; }
+  #info h1 { font-size:14px; margin:0 0 6px; font-weight:600; }
+  #info .row { display:flex; justify-content:space-between; gap:16px; font-variant-numeric:tabular-nums; }
+  #info .row span:first-child { color:var(--muted); }
+  #events { top:12px; right:12px; max-height:45vh; overflow:auto; }
+  #events h2 { font-size:12px; color:var(--muted); margin:0 0 6px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  #events button { display:block; width:100%; text-align:left; margin:2px 0; }
+  #controls { left:12px; right:12px; bottom:12px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  #controls input[type=range] { flex:1; min-width:160px; accent-color:var(--accent); }
+  #time { font-variant-numeric:tabular-nums; min-width:110px; }
+  button, select { background:#1f2c3a; color:var(--text); border:1px solid #2f4152; border-radius:6px;
+                   padding:5px 10px; font:inherit; cursor:pointer; }
+  button.on { border-color:var(--accent); color:var(--accent); }
+  #legend { left:12px; bottom:64px; font-size:12px; color:var(--muted); }
+  #legend .bar { height:8px; width:180px; border-radius:4px; margin:4px 0;
+                 background:linear-gradient(90deg,#b2182b,#ef8a62,#f7f7f7,#67a9cf,#2166ac); }
+  #legend .ends { display:flex; justify-content:space-between; width:180px; }
+  #err { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:24px; text-align:center; }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="info" class="panel">
+  <h1>__TITLE__</h1>
+  <div class="row"><span>roll</span><span id="r">-</span></div>
+  <div class="row"><span>pitch</span><span id="p">-</span></div>
+  <div class="row"><span>heading</span><span id="h">-</span></div>
+  <div class="row"><span>altitude</span><span id="a">-</span></div>
+  <div class="row"><span>speed</span><span id="s">-</span></div>
+  <div class="row"><span>mode</span><span id="m">-</span></div>
+</div>
+<div id="events" class="panel"><h2>Jump to</h2><div id="evlist"></div></div>
+<div id="legend" class="panel">trail color = roll angle
+  <div class="bar"></div><div class="ends"><span>-180°</span><span>level</span><span>+180°</span></div>
+</div>
+<div id="controls" class="panel">
+  <button id="play">Play</button>
+  <span id="time">0.0 s</span>
+  <input id="slider" type="range" min="0" max="1000" value="0" step="1">
+  <select id="speed">
+    <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+    <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+  </select>
+  <button data-cam="chase" class="cam on">Chase</button>
+  <button data-cam="side" class="cam">Side</button>
+  <button data-cam="free" class="cam">Free</button>
+  <button id="full" title="Show the whole flight path">Path</button>
+</div>
+<div id="err">Couldn't load the 3D library (three.js) from the internet.<br>This page needs an internet connection the first time it opens.</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script>window.FLIGHT = __DATA__;</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+
+const F = window.FLIGHT;
+const N = F.t.length;
+const D2R = Math.PI / 180;
+
+// ---------- coordinates: log is east/north/up metres; three.js is x=east, y=up, z=-north
+const P = (i) => new THREE.Vector3(F.e[i], F.u[i], -F.n[i]);
+
+function attitudeBasis(roll, pitch, yaw) {
+  // Body (x fwd, y right, z down) -> NED, ZYX Euler, then NED -> three.js.
+  const r = roll * D2R, p = pitch * D2R, y = yaw * D2R;
+  const cr = Math.cos(r), sr = Math.sin(r), cp = Math.cos(p), sp = Math.sin(p), cy = Math.cos(y), sy = Math.sin(y);
+  const R = [[cy*cp, cy*sp*sr - sy*cr, cy*sp*cr + sy*sr],
+             [sy*cp, sy*sp*sr + cy*cr, sy*sp*cr - cy*sr],
+             [-sp,   cp*sr,            cp*cr]];
+  const col = (k) => new THREE.Vector3(R[1][k], -R[2][k], -R[0][k]);  // (E, -D, -N)
+  return [col(0), col(1), col(2)];   // forward, right, down
+}
+
+// ---------- scene
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfd9ef);
+scene.fog = new THREE.Fog(0xbfd9ef, 400, 1500);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 5000);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x557744, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(100, 200, 50); scene.add(sun);
+
+// ground: grass plus a 10 m grid, centred on the flight
+let minE = Infinity, maxE = -Infinity, minN = Infinity, maxN = -Infinity, maxU = 1;
+for (let i = 0; i < N; i++) {
+  minE = Math.min(minE, F.e[i]); maxE = Math.max(maxE, F.e[i]);
+  minN = Math.min(minN, F.n[i]); maxN = Math.max(maxN, F.n[i]); maxU = Math.max(maxU, F.u[i]);
+}
+const span = Math.max(maxE - minE, maxN - minN, 50);
+const cx = (minE + maxE) / 2, cz = -(minN + maxN) / 2;
+const gsize = Math.ceil((span + 200) / 20) * 20;
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(gsize * 4, gsize * 4),
+                              new THREE.MeshLambertMaterial({ color: 0x7fae5a }));
+ground.rotation.x = -Math.PI / 2; ground.position.set(cx, -0.05, cz); scene.add(ground);
+const grid = new THREE.GridHelper(gsize, gsize / 10, 0x4d7a35, 0x6d9a4e);
+grid.position.set(cx, 0, cz); scene.add(grid);
+// home marker
+const home = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.2, 24), new THREE.MeshLambertMaterial({ color: 0x222222 }));
+home.position.set(0, 0.1, 0); scene.add(home);
+
+// ---------- path: faint full path, bright trail up to "now"; both colored by roll
+function rollColor(roll) {
+  const stops = [[-180, [0.70, 0.09, 0.17]], [-90, [0.94, 0.54, 0.38]], [0, [0.97, 0.97, 0.97]],
+                 [90, [0.40, 0.66, 0.81]], [180, [0.13, 0.40, 0.67]]];
+  for (let k = 1; k < stops.length; k++) {
+    if (roll <= stops[k][0]) {
+      const [a, ca] = stops[k - 1], [b, cb] = stops[k], f = (roll - a) / (b - a);
+      return ca.map((c, j) => c + f * (cb[j] - c));
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+const pos = new Float32Array(N * 3), colr = new Float32Array(N * 3), shadow = new Float32Array(N * 3);
+for (let i = 0; i < N; i++) {
+  pos.set([F.e[i], F.u[i], -F.n[i]], i * 3);
+  shadow.set([F.e[i], 0.05, -F.n[i]], i * 3);
+  colr.set(rollColor(F.roll[i]), i * 3);
+}
+function lineGeom(arr, colors) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+  if (colors) g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+const fullPath = new THREE.Line(lineGeom(pos, colr), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.25 }));
+scene.add(fullPath);
+// Thick trail (plain WebGL lines are always 1 px wide).
+const trailGeom = new LineGeometry();
+trailGeom.setPositions(pos);
+trailGeom.setColors(colr);
+const trailMat = new LineMaterial({ vertexColors: true, linewidth: 4, worldUnits: false });
+const trail = new Line2(trailGeom, trailMat);
+scene.add(trail);
+const track = new THREE.Line(lineGeom(shadow), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18 }));
+scene.add(track);
+
+// ---------- plane model (body frame: x forward, y right wing, z down), ~1 m span drawn at SCALE
+const SCALE = __SCALE__;
+function tri(verts, color) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(verts.flat()), 3));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+}
+const plane = new THREE.Group();
+const nose = [0.45, 0, 0], tail = [-0.55, 0, 0], rootL = [0.15, 0, 0], rootT = [-0.15, 0, 0];
+plane.add(tri([nose, rootL, [0.1, -0.5, 0], rootL, rootT, [0.1, -0.5, 0], rootT, [-0.1, -0.5, 0], [0.1, -0.5, 0]], 0xd0392b)); // left wing red
+plane.add(tri([nose, [0.1, 0.5, 0], rootL, rootL, [0.1, 0.5, 0], rootT, rootT, [0.1, 0.5, 0], [-0.1, 0.5, 0]], 0x27ae60));   // right wing green
+plane.add(tri([tail, [-0.4, -0.2, 0], [-0.35, 0, 0], tail, [-0.35, 0, 0], [-0.4, 0.2, 0]], 0x9aa5ae));                        // stabilizer
+plane.add(tri([tail, [-0.55, 0, -0.25], [-0.35, 0, 0]], 0x2c3e50));                                                           // fin (up = -z)
+plane.add(tri([nose, [-0.55, 0, 0.04], [-0.55, 0, -0.04]], 0x2c3e50));                                                         // fuselage sliver
+plane.scale.setScalar(SCALE);
+plane.matrixAutoUpdate = false;
+scene.add(plane);
+const dot = new THREE.Mesh(new THREE.CircleGeometry(0.4 * SCALE, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25 }));
+dot.rotation.x = -Math.PI / 2; scene.add(dot);
+
+// ---------- sampling at time t (linear interpolation, angles unwrapped in the data)
+function sampleIndex(t) {
+  let lo = 0, hi = N - 1;
+  if (t <= F.t[0]) return [0, 0];
+  if (t >= F.t[hi]) return [hi, 0];
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (F.t[mid] <= t) lo = mid; else hi = mid; }
+  return [lo, (t - F.t[lo]) / (F.t[lo + 1] - F.t[lo])];
+}
+const lerp = (a, b, f) => a + (b - a) * f;
+function stateAt(t) {
+  const [i, f] = sampleIndex(t), j = Math.min(i + 1, N - 1);
+  const L = (k) => lerp(F[k][i], F[k][j], f);
+  return { i, e: L("e"), n: L("n"), u: L("u"), roll: L("rollu"), pitch: L("pitch"), yaw: L("yaw"), spd: L("spd") };
+}
+
+// ---------- cameras
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+let camMode = "chase";
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+let showFull = false;
+function placeCamera(s, fwd, snap) {
+  const p = new THREE.Vector3(s.e, s.u, -s.n);
+  if (camMode === "free") { controls.target.lerp(p, snap ? 1 : 0.15); return; }
+  // Use heading only (not the roll), so the camera stays upright through the roll.
+  const h = new THREE.Vector3(fwd.x, 0, fwd.z);
+  if (h.lengthSq() < 1e-6) h.set(1, 0, 0);
+  h.normalize();
+  let want;
+  if (camMode === "chase") want = p.clone().addScaledVector(h, -5 * SCALE).add(new THREE.Vector3(0, 1.2 * SCALE, 0));
+  else want = p.clone().add(new THREE.Vector3(-h.z, 0, h.x).multiplyScalar(9 * SCALE)).add(new THREE.Vector3(0, 1 * SCALE, 0));
+  if (showFull) want = new THREE.Vector3(cx, maxU + span * 0.6, cz + span * 0.9);
+  const k = snap ? 1 : 0.08;
+  const look = showFull ? new THREE.Vector3(cx, maxU / 2, cz)
+             : camMode === "chase" ? p.clone().addScaledVector(h, 4 * SCALE) : p;
+  camPos.lerp(want, k); camLook.lerp(look, snap ? 1 : 0.2);
+  camera.position.copy(camPos); camera.lookAt(camLook);
+}
+document.querySelectorAll(".cam").forEach((b) => b.onclick = () => {
+  camMode = b.dataset.cam; showFull = false;
+  document.querySelectorAll(".cam").forEach((x) => x.classList.toggle("on", x === b));
+  document.getElementById("full").classList.remove("on");
+  controls.enabled = camMode === "free";
+  if (camMode === "free") { camera.position.copy(camPos); }
+  render(true);
+});
+document.getElementById("full").onclick = (ev) => {
+  showFull = !showFull; ev.target.classList.toggle("on", showFull);
+  if (camMode === "free") { camera.position.set(cx, maxU + span * 0.6, cz + span * 0.9); controls.target.set(cx, maxU / 2, cz); }
+  render(true);
+};
+controls.enabled = false;
+
+// ---------- UI
+const t0 = F.t[0], t1 = F.t[N - 1];
+let t = F.start ?? t0, playing = false, last = null;
+const slider = document.getElementById("slider"), playBtn = document.getElementById("play");
+const speedSel = document.getElementById("speed");
+const el = (id) => document.getElementById(id);
+function modeAt(tt) { let m = "-"; for (const [et, name] of F.modes) { if (et <= tt) m = name; } return m; }
+function wrap180(a) { return ((a + 180) % 360 + 360) % 360 - 180; }
+
+function render(snap = false) {
+  const s = stateAt(t);
+  const [fwd, right, down] = attitudeBasis(s.roll, s.pitch, s.yaw);
+  const m = new THREE.Matrix4().makeBasis(fwd, right, down).scale(new THREE.Vector3(SCALE, SCALE, SCALE));
+  m.setPosition(s.e, s.u, -s.n);
+  plane.matrix.copy(m);
+  dot.position.set(s.e, 0.06, -s.n);
+  trailGeom.instanceCount = Math.max(0, s.i);
+  placeCamera(s, fwd, snap);
+  el("r").textContent = `${wrap180(s.roll).toFixed(0)}°`;
+  el("p").textContent = `${s.pitch.toFixed(0)}°`;
+  el("h").textContent = `${((s.yaw % 360) + 360) % 360 | 0}°`;
+  el("a").textContent = `${s.u.toFixed(1)} m`;
+  el("s").textContent = `${s.spd.toFixed(1)} m/s`;
+  el("m").textContent = modeAt(t);
+  el("time").textContent = `${t.toFixed(1)} s`;
+  slider.value = Math.round(((t - t0) / (t1 - t0)) * 1000);
+}
+
+function frame(now) {
+  if (playing) {
+    if (last !== null) t += ((now - last) / 1000) * parseFloat(speedSel.value);
+    if (t >= t1) { t = t1; playing = false; playBtn.textContent = "Play"; }
+  }
+  last = now;
+  if (camMode === "free") controls.update();
+  render();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+playBtn.onclick = () => {
+  if (!playing && t >= t1) t = t0;
+  playing = !playing; playBtn.textContent = playing ? "Pause" : "Play"; last = null;
+};
+slider.oninput = () => { t = t0 + (slider.value / 1000) * (t1 - t0); render(true); };
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space") { e.preventDefault(); playBtn.click(); }
+  if (e.code === "ArrowRight") { t = Math.min(t1, t + 1); render(true); }
+  if (e.code === "ArrowLeft") { t = Math.max(t0, t - 1); render(true); }
+});
+
+const evlist = el("evlist");
+if (!F.events.length) el("events").style.display = "none";
+for (const [et, text] of F.events) {
+  const b = document.createElement("button");
+  b.textContent = `${et.toFixed(1)} s  ${text}`;
+  b.onclick = () => { t = Math.max(t0, et - 3); render(true); if (!playing) playBtn.click(); };
+  evlist.appendChild(b);
+}
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  trailMat.resolution.set(innerWidth, innerHeight);
+}
+addEventListener("resize", resize);
+resize();
+render(true);
+requestAnimationFrame(frame);
+window.__ready = true;
+</script>
+<script>
+  setTimeout(() => { if (!window.__ready) document.getElementById("err").style.display = "flex"; }, 8000);
+</script>
+</body>
+</html>

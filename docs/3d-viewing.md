@@ -71,63 +71,29 @@ On Mac, Linux, or WSL with mirrored networking, leave off `-A "--fg $WIN_IP"`.
 
 ## 2. Log replay after the flight
 
-Use this to look closely at one maneuver, compare runs, or make a figure for a report. `sim/tools/view3d.py` reads a dataflash log (`.BIN`) or telemetry log (`.tlog`) and writes an HTML file next to it, then opens it in your browser. Everything is in that one file, so you can also send it to a teammate.
-
-### Setup
-
-From the repo folder with the project's Python environment active:
+Use this to look closely at one maneuver, compare runs, or show a flight to someone. `./aero view` (or `sim/tools/view3d.py <log>`) reads a dataflash log (`.BIN`) or telemetry log (`.tlog`), writes a small HTML player next to it and opens it in your browser. The page loads its 3D library from the internet, so it needs a connection when it opens; otherwise it is one self-contained file you can send to a teammate.
 
 ```bash
-pip install -r requirements.txt
+./aero view                                   # newest SITL log
+./aero view ~/ardupilot/ArduPlane/logs/00000012.BIN
+./aero view --from 95 --to 106                # only part of the newest log
 ```
 
-(`plotly` is the only new package.)
+It prints the mode changes and trick messages with their times, and the page opens 3 seconds before the first trick.
+
+### Using the player
+
+- **Play / Pause** (or Space), the slider, and the arrow keys (1 s steps). The speed menu goes from 0.25× to 4×.
+- **Jump to** (top right) lists every trick and mode change; click one to replay from just before it.
+- **Cameras:** Chase follows behind the plane and stays upright through the roll, Side follows from the side, Free lets you drag to orbit and scroll to zoom, and Path shows the whole flight from above.
+- The thick trail is where the plane has been, colored by roll angle: white is wings level, red and blue are banked one way or the other, and the darkest colors are inverted. The faint line is the rest of the flight, and the dark line on the ground is its shadow track.
+- The plane's left wing is red, the right wing green, and the fin dark, so you can tell which way is up. It is drawn larger than life; `--scale 1` shows it at about 1 m span.
+- The panel top left shows roll, pitch, heading, altitude, ground speed and flight mode.
 
 ### Where the logs are
 
-- **SITL**: `sim_vehicle.py` writes `.BIN` logs to `logs/` inside the folder you started it from (for example `~/ardupilot/ArduPlane/logs/`). The newest log has the highest number; `LASTLOG.TXT` holds that number. A new log starts each time the plane arms.
+- **SITL**: `.BIN` logs go to `~/ardupilot/ArduPlane/logs/`. A new log starts each time the plane arms, and the newest has the highest number.
 - **MAVProxy** also writes a `.tlog` in the folder it was started from.
 - **Real plane**: download `.BIN` logs from the SD card or with Mission Planner (DataFlash Logs > Download).
-
-### Run it
-
-```bash
-python3 sim/tools/view3d.py ~/ardupilot/ArduPlane/logs/00000003.BIN
-```
-
-It prints the mode changes and trick messages with their times. For example (your times will differ):
-
-```
-     12.4 s  mode FBWA
-     41.9 s  mode RTL
-     97.2 s  mode FBWA
-     97.3 s  Trick 1 started (Straight Roll)
-    101.3 s  Finishing Straight Roll!
-```
-
-Then zoom in on one maneuver:
-
-```bash
-python3 sim/tools/view3d.py ~/ardupilot/ArduPlane/logs/00000003.BIN --from 95 --to 106 --every 0.5
-```
-
-| Option | Default | Meaning |
-|---|---|---|
-| `--from`, `--to` | whole log | Time window, seconds from log start |
-| `--every` | 2 | Seconds between plane models along the path (0 for none) |
-| `--scale` | auto | Plane model size; 1 is about a 1 m wingspan. By default it is sized to the scene, so it is drawn larger than life |
-| `--speed` | 1 | Replay speed for the Play button |
-| `--fps` | 10 | Replay frames per second of flight |
-| `-o` | next to the log | Output HTML path |
-| `--no-open` | | Write the file without opening it |
-
-### Reading the page
-
-- Axes are meters from home: east, north, up, at true scale. The green square is the ground at home altitude, and the faint line under the path is the ground track.
-- The path color is the roll angle: white is wings level, red and blue are banked one way or the other, and the darkest colors are inverted.
-- On the plane models the left wing is red, the right wing is green and the fin is dark, so you can tell which way is up.
-- Drag to rotate, scroll to zoom, hover the path for time, altitude and attitude. The camera icon (top right) saves a PNG.
-
-On WSL2 the script hands the HTML to Windows, so it opens in your normal Windows browser.
 
 Other live options exist (RealFlight as the physics engine, or Mission Planner's map), but RealFlight costs money and only runs on Windows, and Mission Planner's map is 2D, so they are not part of the team setup.

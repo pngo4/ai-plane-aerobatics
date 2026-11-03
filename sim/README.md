@@ -26,6 +26,6 @@ Or just run `./aero sim` from the repo folder, which does this from the right fo
 | Script | What it does |
 |---|---|
 | `tools/fly_roll.py` | Takes off, circles home and flies the Lua aerobatics roll automatically inside a field-shaped geofence. See `baseline/README.md`. |
-| `tools/view3d.py` | Replays a `.BIN` or `.tlog` log in 3D in the browser (path, attitude, Play button). See `docs/3d-viewing.md`. |
+| `tools/view3d.py` | Replays a `.BIN` or `.tlog` log in a 3D browser player (chase camera, roll-colored trail, jump to each trick). See `docs/3d-viewing.md`. |
 | `tools/fg_view.bat`, `tools/fg_view.sh` | Opens FlightGear as a live 3D view of SITL (Windows / Mac and Linux). See `docs/3d-viewing.md`. |
 | `tools/start_sitl.sh` | Starts plane-3d SITL at ARC from `~/ardupilot/ArduPlane` with the FlightGear view on (handles the WSL2 address). |

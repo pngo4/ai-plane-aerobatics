@@ -2,22 +2,20 @@
 """Replay a flight log in 3D in your web browser.
 
 Reads an ArduPilot dataflash log (.BIN) or a telemetry log (.tlog) and writes
-an interactive HTML page: the flight path colored by roll angle, small plane
-models along the path showing the attitude, and a Play button that flies a
-plane along the path. Drag to rotate, scroll to zoom. The camera icon in the
-page's toolbar saves a PNG for reports.
+an HTML player next to it: the plane flies along its path with a trail colored
+by roll angle, a chase camera follows it, and buttons jump to each trick and
+mode change. Space plays/pauses, arrow keys step 1 s. Works for SITL logs and
+real flight logs.
 
-Works the same for SITL logs and for real flight logs.
-
-    python3 sim/tools/view3d.py logs/00000003.BIN                # whole flight
+    python3 sim/tools/view3d.py logs/00000003.BIN
     python3 sim/tools/view3d.py logs/00000003.BIN --from 95 --to 120
-    python3 sim/tools/view3d.py flight.tlog --scale 5 --every 0.5
+    ./aero view                      # newest SITL log
 
-Without --from/--to the script prints the mode changes and trick messages with
-their times, so you can pick a window around one maneuver.
+The page loads the three.js 3D library from the internet when it opens.
 """
 
 import argparse
+import json
 import math
 import os
 import subprocess
@@ -25,7 +23,6 @@ import sys
 import webbrowser
 
 import numpy as np
-import plotly.graph_objects as go
 from pymavlink import mavutil
 
 EARTH_RADIUS = 6378137.0
@@ -118,154 +115,61 @@ def to_local(d):
     return east, north, up
 
 
-# ---------------------------------------------------------------- plane model
+# ---------------------------------------------------------------- page
 
-# Body frame: x forward, y right wing, z down. Units: metres for a ~1 m span plane.
-_V = np.array([
-    [0.45, 0.0, 0.0],    # 0 nose
-    [-0.55, 0.0, 0.0],   # 1 tail
-    [0.10, -0.5, 0.0],   # 2 left wing leading tip
-    [-0.10, -0.5, 0.0],  # 3 left wing trailing tip
-    [0.10, 0.5, 0.0],    # 4 right wing leading tip
-    [-0.10, 0.5, 0.0],   # 5 right wing trailing tip
-    [0.15, 0.0, 0.0],    # 6 wing root leading
-    [-0.15, 0.0, 0.0],   # 7 wing root trailing
-    [-0.40, -0.2, 0.0],  # 8 left stab tip
-    [-0.40, 0.2, 0.0],   # 9 right stab tip
-    [-0.55, 0.0, -0.22], # 10 fin top (up is -z)
-    [-0.35, 0.0, 0.0],   # 11 fin root front
-])
-# Triangles and the color of each: left half grey-red, right half grey-green
-# (like nav lights), fin dark so "up" is easy to see.
-_TRI = [
-    (0, 6, 2, "#c0392b"), (6, 7, 2, "#c0392b"), (7, 3, 2, "#c0392b"),   # left wing + nose
-    (0, 4, 6, "#27ae60"), (6, 4, 7, "#27ae60"), (7, 4, 5, "#27ae60"),   # right wing + nose
-    (1, 8, 11, "#7f8c8d"), (1, 11, 9, "#7f8c8d"),                       # stabilizer
-    (1, 10, 11, "#2c3e50"),                                             # fin
-]
+TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "view3d_template.html")
+MAX_RATE = 25.0   # samples per second kept in the page
 
 
-def rotation(roll, pitch, yaw):
-    """Body to NED rotation matrix from Euler angles in degrees (ZYX)."""
-    r, p, y = np.radians([roll, pitch, yaw])
-    cr, sr, cp, sp, cy, sy = np.cos(r), np.sin(r), np.cos(p), np.sin(p), np.cos(y), np.sin(y)
-    return np.array([
-        [cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr],
-        [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr],
-        [-sp, cp * sr, cp * cr],
-    ])
-
-
-def plane_mesh(e, n, u, roll, pitch, yaw, scale, **kw):
-    ned = (rotation(roll, pitch, yaw) @ (_V * scale).T).T
-    x = e + ned[:, 1]      # east
-    y = n + ned[:, 0]      # north
-    z = u - ned[:, 2]      # up
-    return go.Mesh3d(
-        x=x, y=y, z=z,
-        i=[a for a, _, _, _ in _TRI], j=[b for _, b, _, _ in _TRI], k=[c for _, _, c, _ in _TRI],
-        facecolor=[c for _, _, _, c in _TRI], flatshading=True, showscale=False,
-        hoverinfo="skip", **kw)
-
-
-# ---------------------------------------------------------------- figure
-
-def build_figure(d, east, north, up, args, title):
+def build_page(d, east, north, up, args, title):
     t = d["t"]
-    traces = []
+    # Thin to MAX_RATE so long flights stay light.
+    keep = [0]
+    for i in range(1, len(t)):
+        if t[i] - t[keep[-1]] >= 1.0 / MAX_RATE:
+            keep.append(i)
+    k = np.array(keep)
 
-    # Equal-scale axes, padded so a thin slice (one straight roll) is still easy to view.
-    lo = np.array([east.min(), north.min(), 0.0])
-    hi = np.array([east.max(), north.max(), max(up.max(), 1.0)])
-    if args.show_home:
-        lo[:2], hi[:2] = np.minimum(lo[:2], 0), np.maximum(hi[:2], 0)
-    span = max((hi - lo).max(), 10.0)
-    if args.scale is None:
-        args.scale = span / 25.0      # plane drawn about 1/25 of the scene
-    size = np.maximum(hi - lo, 0.4 * span) + 0.1 * span
-    mid = (lo + hi) / 2
-    lo, hi = mid - size / 2, mid + size / 2
-    lo[2] = min(0.0, float(up.min()))  # ground (home altitude) at the bottom
-    hi[2] = lo[2] + size[2]
-    ranges = [[float(a), float(b)] for a, b in zip(lo, hi)]
+    # Speed over ground from the position track, lightly smoothed.
+    dt = np.gradient(t)
+    dt[dt <= 0] = 1e-3
+    spd = np.hypot(np.gradient(east) / dt, np.gradient(north) / dt)
+    spd = np.convolve(spd, np.ones(9) / 9, mode="same")
 
-    # Ground grid at home altitude.
-    gx, gy = np.array(ranges[0]), np.array(ranges[1])
-    traces.append(go.Surface(x=gx, y=gy, z=np.zeros((2, 2)), showscale=False, opacity=0.25,
-                             colorscale=[[0, "#6ab04c"], [1, "#6ab04c"]], hoverinfo="skip",
-                             name="ground"))
-    if args.show_home:
-        traces.append(go.Scatter3d(x=[0], y=[0], z=[0], mode="markers+text", text=["home"],
-                                   marker=dict(size=4, color="black"), name="home",
-                                   textposition="top center"))
+    roll_u = np.degrees(np.unwrap(np.radians(d["roll"])))   # smooth through +-180
+    span = max(np.ptp(east), np.ptp(north), 50.0)
+    scale = args.scale if args.scale else max(1.0, span / 50.0)
 
-    # Path colored by roll angle.
-    hover = [f"t {tt:.1f} s<br>alt {zz:.1f} m<br>roll {r:.0f}°  pitch {p:.0f}°  yaw {y % 360:.0f}°"
-             for tt, zz, r, p, y in zip(t, up, d["roll"], d["pitch"], d["yaw"])]
-    traces.append(go.Scatter3d(
-        x=east, y=north, z=up, mode="lines", name="path",
-        line=dict(width=5, color=d["roll"], colorscale="RdBu", cmin=-180, cmax=180,
-                  colorbar=dict(title="roll (deg)", len=0.6, x=1.0)),
-        text=hover, hoverinfo="text"))
+    events, modes = [], []
+    for et, txt in d["events"]:
+        if not (t[0] - 1 <= et <= t[-1] + 1):
+            continue
+        low = txt.lower()
+        if low.startswith("mode"):
+            modes.append([round(et, 2), txt[5:]])
+            events.append([round(et, 2), txt])
+        elif "trick" in low or low.startswith(("starting", "finishing")) or "abort" in low \
+                or "fence" in low:
+            events.append([round(et, 2), txt])
 
-    # Shadow on the ground helps judge position.
-    traces.append(go.Scatter3d(x=east, y=north, z=np.zeros_like(up), mode="lines",
-                               line=dict(width=2, color="rgba(0,0,0,0.2)"), hoverinfo="skip",
-                               name="ground track"))
+    start = None
+    for et, txt in events:
+        if "started" in txt.lower() or txt.lower().startswith("starting"):
+            start = max(t[0], et - 3)
+            break
 
-    # Plane models every --every seconds.
-    if args.every > 0:
-        next_t = t[0]
-        first = True
-        for i in range(len(t)):
-            if t[i] >= next_t:
-                traces.append(plane_mesh(east[i], north[i], up[i], d["roll"][i], d["pitch"][i],
-                                         d["yaw"][i], args.scale, opacity=0.9,
-                                         name="attitude", legendgroup="attitude",
-                                         showlegend=first))
-                first = False
-                next_t = t[i] + args.every
-
-    # Animated plane (the last trace, updated by the frames).
-    traces.append(plane_mesh(east[0], north[0], up[0], d["roll"][0], d["pitch"][0], d["yaw"][0],
-                             args.scale * 1.5, name="replay", showlegend=True))
-    anim_index = len(traces) - 1
-
-    frames, steps = [], []
-    step = max(1, int(round((len(t) / max(t[-1] - t[0], 1e-3)) / args.fps)))
-    for i in range(0, len(t), step):
-        name = f"{t[i]:.1f}"
-        frames.append(go.Frame(name=name, traces=[anim_index], data=[plane_mesh(
-            east[i], north[i], up[i], d["roll"][i], d["pitch"][i], d["yaw"][i],
-            args.scale * 1.5)]))
-        steps.append(dict(method="animate", label=name,
-                          args=[[name], dict(mode="immediate", frame=dict(duration=0, redraw=True),
-                                             transition=dict(duration=0))]))
-
-    frame_ms = 1000.0 / args.fps / args.speed
-    fig = go.Figure(data=traces, frames=frames)
-    fig.update_layout(
-        title=title,
-        scene=dict(xaxis=dict(title="east (m)", range=ranges[0]),
-                   yaxis=dict(title="north (m)", range=ranges[1]),
-                   zaxis=dict(title="up (m)", range=ranges[2]),
-                   aspectmode="manual",
-                   aspectratio=dict(x=float(size[0] / size.max()), y=float(size[1] / size.max()),
-                                    z=float(size[2] / size.max()))),
-        legend=dict(x=0, y=1),
-        margin=dict(l=0, r=0, t=40, b=0),
-        updatemenus=[dict(type="buttons", x=0.05, y=0.02, xanchor="left", yanchor="bottom",
-                          direction="left", buttons=[
-            dict(label="Play", method="animate",
-                 args=[None, dict(frame=dict(duration=frame_ms, redraw=True),
-                                  transition=dict(duration=0), fromcurrent=True)]),
-            dict(label="Pause", method="animate",
-                 args=[[None], dict(frame=dict(duration=0, redraw=False), mode="immediate")]),
-        ])],
-        sliders=[dict(steps=steps, x=0.2, len=0.78, y=0.02, currentvalue=dict(prefix="t = ",
-                                                                              suffix=" s"))],
-    )
-    return fig
+    r2 = lambda a: [round(float(x), 2) for x in a]
+    data = {
+        "t": r2(t[k]), "e": r2(east[k]), "n": r2(north[k]), "u": r2(up[k]),
+        "roll": r2(d["roll"][k]), "rollu": r2(roll_u[k]), "pitch": r2(d["pitch"][k]),
+        "yaw": r2(d["yaw"][k]), "spd": r2(spd[k]),
+        "events": events, "modes": modes, "start": start,
+    }
+    with open(TEMPLATE, encoding="utf-8") as f:
+        page = f.read()
+    return (page.replace("__TITLE__", title)
+                .replace("__SCALE__", f"{scale:.2f}")
+                .replace("__DATA__", json.dumps(data, separators=(",", ":"))))
 
 
 # ---------------------------------------------------------------- main
@@ -305,13 +209,9 @@ def parse_args():
     p.add_argument("log", help=".BIN dataflash log or .tlog telemetry log")
     p.add_argument("--from", dest="t_from", type=float, help="start time, s from log start")
     p.add_argument("--to", dest="t_to", type=float, help="end time, s from log start")
-    p.add_argument("--every", type=float, default=2.0,
-                   help="seconds between plane models on the path; 0 = none (default 2)")
     p.add_argument("--scale", type=float, default=None,
                    help="plane model size; 1 = about 1 m wingspan, real size "
-                        "(default: sized to the scene so it is visible)")
-    p.add_argument("--fps", type=float, default=10.0, help="replay frames per second of flight")
-    p.add_argument("--speed", type=float, default=1.0, help="replay speed, 2 = twice real time")
+                        "(default: sized to the flight so it is easy to see)")
     p.add_argument("-o", "--out", help="output HTML (default: next to the log, .html)")
     p.add_argument("--no-open", action="store_true", help="write the HTML but don't open it")
     return p.parse_args()
@@ -322,13 +222,11 @@ def main():
     d = read_log(args.log)
 
     print(f"{args.log}: {d['t'][-1]:.1f} s of flight data")
-    if args.t_from is None and args.t_to is None:
-        for et, txt in d["events"]:
-            low = txt.lower()
-            if low.startswith(("mode", "starting", "finishing")) or any(
-                    w in low for w in ("trick", "abort", "fence")):
-                print(f"  {et:7.1f} s  {txt}")
-        print("Use --from/--to to zoom in on one maneuver.")
+    for et, txt in d["events"]:
+        low = txt.lower()
+        if low.startswith(("mode", "starting", "finishing")) or any(
+                w in low for w in ("trick", "abort", "fence")):
+            print(f"  {et:7.1f} s  {txt}")
 
     lo = d["t"][0] if args.t_from is None else args.t_from
     hi = d["t"][-1] if args.t_to is None else args.t_to
@@ -340,12 +238,10 @@ def main():
         d[k] = d[k][sel]
     east, north, up = east[sel], north[sel], up[sel]
 
-    args.show_home = args.t_from is None and args.t_to is None
-    title = f"{os.path.basename(args.log)}  ({lo:.1f}–{hi:.1f} s)"
-    fig = build_figure(d, east, north, up, args, title)
-
+    title = f"{os.path.basename(args.log)}  ({lo:.0f}-{hi:.0f} s)"
     out = args.out or os.path.splitext(args.log)[0] + ".html"
-    fig.write_html(out, include_plotlyjs=True, auto_play=False)
+    with open(out, "w", encoding="utf-8") as f:
+        f.write(build_page(d, east, north, up, args, title))
     print(f"Wrote {out}")
     if not args.no_open:
         open_in_browser(out)

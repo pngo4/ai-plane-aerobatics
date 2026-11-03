@@ -170,7 +170,7 @@ Logs land in `~/ardupilot/ArduPlane/logs/*.BIN`. Do not commit them; put them on
 sudo apt install -y python3-venv
 python3 -m venv ~/venvs/aero
 source ~/venvs/aero/bin/activate
-pip install pymavlink numpy pandas matplotlib plotly jupyter
+pip install pymavlink numpy pandas matplotlib jupyter
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install gymnasium stable-baselines3   # for the RL stage later
 ```
