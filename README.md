@@ -21,6 +21,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 ## Getting started
 
 1. Windows setup (WSL2, ArduPilot SITL, Mission Planner, Python): [docs/setup-windows.md](docs/setup-windows.md).
+- [Setup on macOS](docs/setup-macos.md): Apple Silicon notes (linker patch, `SIM_FLOAT_EXCEPT` param file, QGroundControl)
 2. Fly the baseline roll in SITL: [baseline/README.md](baseline/README.md).
 
 ## Rules
