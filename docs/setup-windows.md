@@ -11,6 +11,7 @@ Budget about 2 hours, most of it waiting on the ArduPilot build. You need about 
 | WSL2 + Ubuntu 22.04 | ArduPilot SITL builds on Linux | PowerShell as admin: `wsl --install -d Ubuntu-22.04` |
 | VS Code + "WSL" extension | Edit code that lives inside Ubuntu | code.visualstudio.com |
 | Mission Planner | Ground station: map, params, logs, joystick | ardupilot.org/planner (Windows installer) |
+| FlightGear | Live 3D view of the sim plane | flightgear.org/download (Windows installer; see [3d-viewing.md](3d-viewing.md) for first-run notes) |
 | Git for Windows | Optional, if you want git outside WSL too | git-scm.com |
 | GitHub account with access to this repo | Branches and PRs | ask the repo owner to add you |
 
@@ -22,7 +23,68 @@ QGroundControl also works, but Mission Planner is the better fit for ArduPlane p
 
 Optional: a USB RC transmitter or gamepad so you can fly demonstration rolls by hand in SITL. Mission Planner can read it as a joystick.
 
-## 2. Build ArduPilot SITL (inside Ubuntu)
+## 2. Run the setup script (inside Ubuntu)
+
+Clone this repo, then let `./aero setup` do the rest. Get the URL from the green **Code** button on the repo's GitHub page. The repo is private, so git asks for your GitHub username and a [personal access token](https://github.com/settings/tokens) (not your password):
+
+```bash
+cd ~
+sudo apt update && sudo apt install -y git
+git clone <repo URL> ai-plane-aerobatics
+cd ai-plane-aerobatics
+./aero setup
+```
+
+If you use GitHub Desktop on Windows instead, your clone is under `C:\Users\<your-username>\Documents\GitHub`. From Ubuntu it is at `/mnt/c/Users/<your-username>/Documents/GitHub/ai-plane-aerobatics`, and you run `./aero setup` from there.
+
+`./aero setup` is safe to run again; it skips whatever is already done. It:
+
+1. Clones ArduPilot (`Plane-4.6.3`, to match the flight controller) into `~/ardupilot`.
+2. Installs ArduPilot's build tools (asks for your Ubuntu password).
+3. Builds ArduPlane SITL. This is the slow part: 30 to 60 minutes the first time.
+4. Copies the Lua aerobatics script into `~/ardupilot/ArduPlane/scripts`.
+5. Adds the ARC field start location to `~/.config/ardupilot/locations.txt`.
+6. Creates the Python environment `~/venvs/aero` with everything in `requirements.txt`.
+
+After step 2, close and reopen the Ubuntu terminal once so `sim_vehicle.py` is on your path.
+
+On a Mac it's the same: clone the repo and run `./aero setup` in Terminal.
+
+## 3. Everyday use
+
+From the repo folder:
+
+| Command | What it does |
+|---|---|
+| `./aero sim` | Opens FlightGear (on Windows) and starts SITL at the ARC field. MAVProxy runs in this terminal. |
+| `./aero roll` | In a second terminal: takes off, flies the Lua roll inside the field fence, comes home. Sets up the aerobatics parameters the first time. `./aero roll --rolls 3` and the other options in `baseline/README.md` work too. |
+| `./aero view` | 3D replay of the newest log in the browser. |
+| `./aero stop` | Stops a leftover SITL or MAVProxy. |
+
+**Connect Mission Planner over TCP, not UDP:** in the top-right dropdown pick **TCP**, click Connect, host `127.0.0.1`, port `5762`. The first connect takes about 30 seconds while it downloads parameters. If Windows Firewall asks about Mission Planner, click Allow.
+
+**Troubleshooting issues:**
+
+- MAVProxy may print `Warning, time moved backwards. Restarting timer.` over and over. Try `sudo systemctl disable --now systemd-timesyncd` on a WSL terminal and relaunch. The warnings don't affect the flight, but they can garble a command you are typing, so check the echoed line before pressing Enter.
+- If keypresses start showing up as strings of numbers (for example after `wsl --shutdown`), close the terminal window and open a new one.
+- `./aero sim` says SITL is already running: `./aero stop`, then try again.
+
+Logs land in `~/ardupilot/ArduPlane/logs/*.BIN`. Do not commit them; put them on the shared drive.
+
+## 4. For later
+
+- **JSBSim** for a custom model of our airframe: install JSBSim and launch with `sim_vehicle.py --model JSBSim`. Not needed until the stock `plane-3d` model stops being good enough.
+- **Pi Zero 2 W**: Raspberry Pi OS Lite (64-bit) via Raspberry Pi Imager, SSH on, `pip install pymavlink`, then connect it to SITL over Wi-Fi UDP.
+
+## You're set up when
+
+`./aero sim` shows the plane at the ARC field in FlightGear, `./aero roll` flies one roll, and `./aero view` replays it in the browser.
+
+## Appendix: the same setup by hand
+
+This is what `./aero setup` does, for when you want to see or redo one step.
+
+### Build ArduPilot SITL
 
 Ubuntu opens in your Windows user folder (`/mnt/c/Users/...`). Always work from your Ubuntu home folder (`~`) instead, since builds on the Windows drive are very slow. The first command below takes you there.
 
@@ -51,7 +113,7 @@ git clone <repo URL> ai-plane-aerobatics
 
 If you already use GitHub Desktop on Windows, a clone under `C:\Users\<your-username>\Documents\GitHub` works too. From Ubuntu it is at `/mnt/c/Users/<your-username>/Documents/GitHub/ai-plane-aerobatics`. Use that path wherever this guide says `~/ai-plane-aerobatics`.
 
-## 3. First flight in SITL
+### First flight in SITL
 
 Add the team's start location (the ARC fields at UCI) once:
 
@@ -87,7 +149,7 @@ The plane takes off. Once it is about 50 m up, type `mode RTL` and it circles ov
 - If keypresses start showing up as strings of numbers (for example after `wsl --shutdown`), close the terminal window and open a new one.
 - If a leftover SITL from an earlier run is still going, clear it with `pkill -f arduplane; pkill -f mavproxy` before launching again.
 
-## 4. Run the Lua aerobatics roll (baseline)
+### Lua aerobatics roll
 
 The exact parameters and steps live in [`baseline/README.md`](../baseline/README.md). In short: copy `plane_aerobatics.lua` into `~/ardupilot/ArduPlane/scripts/`, enable scripting, and set up one trick on an RC switch. Then let `sim/tools/fly_roll.py` take off, keep the plane inside a field-shaped fence and fly the roll for you:
 
@@ -102,7 +164,7 @@ Type parameter changes **one block at a time** and wait for the prompt to come b
 
 Logs land in `~/ardupilot/ArduPlane/logs/*.BIN`. Do not commit them; put them on the shared drive.
 
-## 5. Python for logs and ML (inside Ubuntu)
+### Python for logs and ML
 
 ```bash
 sudo apt install -y python3-venv
@@ -119,11 +181,5 @@ Quick check that pymavlink reads a log:
 python -c "from pymavlink import mavutil; m=mavutil.mavlink_connection('$(ls -t ~/ardupilot/ArduPlane/logs/*.BIN | head -1)'); print(m.recv_match(type='ATT'))"
 ```
 
-## 6. For later
+To watch flights in 3D (live in FlightGear, or replayed from a log), see [3d-viewing.md](3d-viewing.md).
 
-- **JSBSim** for a custom model of our airframe: install JSBSim and launch with `sim_vehicle.py --model JSBSim`. Not needed until the stock `plane-3d` model stops being good enough.
-- **Pi Zero 2 W**: Raspberry Pi OS Lite (64-bit) via Raspberry Pi Imager, SSH on, `pip install pymavlink`, then connect it to SITL over Wi-Fi UDP.
-
-## You're set up when
-
-You can launch `plane-3d` in SITL, see it in Mission Planner, trigger one roll from the Lua script, and print an `ATT` message from the `.BIN` log in Python.

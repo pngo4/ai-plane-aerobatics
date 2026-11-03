@@ -32,7 +32,7 @@ THROTTLE_CHANNEL = 3
 SWITCH_CANCEL = 1000
 SWITCH_READY = 1500
 SWITCH_GO = 2000
-FBWA_THROTTLE = 1600       # held only for the moment the plane is in FBWA before the trick
+FBWA_THROTTLE = 1450       # held only for the moment the plane is in FBWA before the trick
 
 
 def parse_args():
@@ -67,7 +67,7 @@ class Plane:
     def __init__(self, url):
         print(f"Connecting to {url} ...")
         # ArduPilot only accepts RC overrides from the GCS system ID (SYSID_MYGCS, default 255)
-        self.m = mavutil.mavlink_connection(url, source_system=255)
+        self.m = mavutil.mavlink_connection(url, source_system=255, autoreconnect=True)
         self.wait_vehicle()
         self.m.mav.request_data_stream_send(self.m.target_system, self.m.target_component,
                                             mavutil.mavlink.MAV_DATA_STREAM_ALL, 10, 1)
@@ -79,6 +79,8 @@ class Plane:
         self.home_from_ap = False
         self.fence_breached = False
         self.trick_done = False
+        self.trick_started = False
+        self.pos = None
 
     def wait_vehicle(self):
         """Wait for the autopilot's heartbeat (not another ground station's)."""
@@ -105,6 +107,7 @@ class Plane:
                 lat, lon = msg.lat / 1e7, msg.lon / 1e7
                 if self.home is None:
                     self.home = (lat, lon)  # until the autopilot reports its real home
+                self.pos = (lat, lon)
                 self.dist_home = distance_m(self.home, (lat, lon))
             elif t == "HOME_POSITION":
                 self.home = (msg.latitude / 1e7, msg.longitude / 1e7)
@@ -118,12 +121,45 @@ class Plane:
                 text = msg.text.lower()
                 if "fence breached" in text:
                     self.fence_breached = True
+                if "started" in text or text.startswith("starting"):
+                    self.trick_started = True
                 if "finishing" in text or "trick aborted" in text:
                     self.trick_done = True
+
+    def get_param(self, name, timeout=3):
+        """Read one parameter; None if the autopilot doesn't have it."""
+        self.m.param_fetch_one(name)
+        end = time.time() + timeout
+        while time.time() < end:
+            msg = self.m.recv_match(type="PARAM_VALUE", blocking=True, timeout=0.5)
+            if msg is not None and msg.param_id == name:
+                return msg.param_value
+        return None
 
     def set_param(self, name, value):
         self.m.param_set_send(name, value)
         time.sleep(0.2)
+
+    def reboot(self):
+        """Reboot the autopilot and wait until it is back."""
+        self.m.mav.command_long_send(self.m.target_system, self.m.target_component,
+                                     mavutil.mavlink.MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN,
+                                     0, 1, 0, 0, 0, 0, 0, 0)
+        time.sleep(5)
+        while self.m.recv_match(blocking=False) is not None:
+            pass  # drop messages from before the reboot
+        self.wait_vehicle()
+        self.m.mav.request_data_stream_send(self.m.target_system, self.m.target_component,
+                                            mavutil.mavlink.MAV_DATA_STREAM_ALL, 10, 1)
+
+    def wait_param(self, name, timeout=20):
+        """Poll for a parameter that a Lua script creates after boot."""
+        end = time.time() + timeout
+        while time.time() < end:
+            value = self.get_param(name, timeout=2)
+            if value is not None:
+                return value
+        return None
 
     def set_mode(self, mode):
         self.m.set_mode(mode)
@@ -243,6 +279,7 @@ def fly_roll(plane, args):
     """Line up with the field axis, fire the trick from FBWA, measure it, go back to RTL."""
     plane.fence_breached = False
     plane.trick_done = False
+    plane.trick_started = False
 
     # Arm the switch in the middle position while still circling in RTL
     for _ in range(10):
@@ -256,7 +293,7 @@ def fly_roll(plane, args):
 
     plane.set_mode("FBWA")
     # Give FBWA a moment to level the wings, so the roll starts from level flight
-    level_end = time.time() + 1.0
+    level_end = time.time() + 0.5
     while time.time() < level_end:
         plane.override(SWITCH_READY, FBWA_THROTTLE)
         plane.update(0.1)
@@ -268,9 +305,20 @@ def fly_roll(plane, args):
     last_roll = plane.roll
     max_dist = plane.dist_home
     level_since = None
+    entry_pos = plane.pos
+    max_run = args.roll_length + 40   # roll plus entry and recovery, m
+    fired = time.time()
 
     end = time.time() + args.trick_time
     while time.time() < end and not plane.fence_breached:
+        # Don't let the plane fly a long straight line if the trick never
+        # starts or runs long: go home instead of hitting the fence.
+        if not plane.trick_started and time.time() - fired > 1.5:
+            print("  Trick did not start, going home")
+            break
+        if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > max_run:
+            print(f"  Flew more than {max_run:.0f} m straight, going home")
+            break
         plane.override(SWITCH_GO, FBWA_THROTTLE)
         plane.update(0.1)
         d = plane.roll - last_roll
@@ -305,9 +353,53 @@ def fly_roll(plane, args):
     return True
 
 
+def setup_aerobatics(plane):
+    """Make sure scripting and trick 1 (axial roll on RC9) are set up.
+
+    Does the one-time parameter steps from baseline/README.md, with the
+    reboots in between, only for the parts that are missing.
+    """
+    if plane.get_param("TRIK1_ID") == 7 and plane.get_param("RC9_OPTION") == 300:
+        return
+    if plane.m.motors_armed():
+        sys.exit("The aerobatics parameters are missing and the plane is armed. "
+                 "Land and disarm, then run this again.")
+    print("Setting up the aerobatics script parameters (one time, a few reboots)")
+    if plane.get_param("SCR_ENABLE") != 1:
+        plane.set_param("SCR_ENABLE", 1)
+        plane.set_param("SCR_HEAP_SIZE", 300000)
+        plane.set_param("SCR_VM_I_COUNT", 200000)
+        print("  scripting on, rebooting")
+        plane.reboot()
+    trik_enable = plane.wait_param("TRIK_ENABLE")
+    if trik_enable is None:
+        # The script makes this parameter when it loads.
+        sys.exit("plane_aerobatics.lua didn't load. It must be in ArduPlane/scripts/ next to\n"
+                 "where SITL is started: run ./aero setup, and start SITL with ./aero sim.")
+    if trik_enable != 1:
+        plane.set_param("TRIK_ENABLE", 1)
+        print("  tricks on, rebooting")
+        plane.reboot()
+    if plane.wait_param("TRIK_COUNT") != 1:
+        plane.set_param("TRIK_COUNT", 1)
+        print("  one trick slot, rebooting")
+        plane.reboot()
+    if plane.wait_param("TRIK1_ID") is None:
+        sys.exit("TRIK1_ID didn't appear after the reboot. Check the SITL console.")
+    plane.set_param("TRIK1_ID", 7)        # axial roll
+    plane.set_param("TRIK1_ARG2", 1)      # one roll per trick
+    plane.set_param("RC9_OPTION", 300)    # trick switch
+    plane.set_param("RC10_OPTION", 301)   # trick selector
+    if plane.get_param("TRIK1_ID") != 7:
+        sys.exit("Could not set TRIK1_ID. Check the SITL console.")
+    print("  aerobatics ready")
+
+
 def main():
     args = parse_args()
     plane = Plane(args.connect)
+
+    setup_aerobatics(plane)
 
     try:
         print("Setting parameters")
