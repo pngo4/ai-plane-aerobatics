@@ -119,7 +119,7 @@ Quick check that pymavlink reads a log:
 python -c "from pymavlink import mavutil; m=mavutil.mavlink_connection('$(ls -t ~/ardupilot/ArduPlane/logs/*.BIN | head -1)'); print(m.recv_match(type='ATT'))"
 ```
 
-To see a flight in 3D, run `python sim/tools/view3d.py <log>.BIN` from the repo folder (see [3d-viewing.md](3d-viewing.md)).
+To watch flights in 3D (live in FlightGear, or replayed from a log), see [3d-viewing.md](3d-viewing.md).
 
 ## 6. For later
 
