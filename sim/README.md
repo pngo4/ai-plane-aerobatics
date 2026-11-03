@@ -1,31 +1,19 @@
 # Simulation
 
-## Start location
+## Start locations
 
-`locations.txt` holds named SITL start points. Add them to your local list once:
+`locations.txt` is copied to `~/.config/ardupilot/locations.txt` by `./aero setup`. Use with `-L <name>`.
 
-```bash
-mkdir -p ~/.config/ardupilot
-cat sim/locations.txt >> ~/.config/ardupilot/locations.txt
-```
-
-Then launch with `-L <name>`, for example:
-
-```bash
-sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC
-```
-
-Or just run `./aero sim` from the repo folder, which does this from the right folder and opens FlightGear too.
-
-| Name | Where | Notes |
+| Name | Location | Notes |
 |---|---|---|
-| `ARC` | ARC fields (Anteater Recreation Center), UC Irvine | Middle of the field. Heading 120 runs along the field's long axis (NW to SE). Altitude 45 m matches the FlightGear terrain there (about 44.7 m), so the plane sits on the ground in both. |
+| `ARC` | Anteater Rec Area fields, UCI | Heading 120 = field long axis. Alt 45 m matches FlightGear terrain. |
 
-## Tools
+## Files
 
-| Script | What it does |
+| File | Purpose |
 |---|---|
-| `tools/fly_roll.py` | Takes off, circles home and flies the Lua aerobatics roll automatically inside a field-shaped geofence. See `baseline/README.md`. |
-| `tools/view3d.py` | Replays a `.BIN` or `.tlog` log in a 3D browser player (chase camera, roll-colored trail, jump to each trick). See `docs/3d-viewing.md`. |
-| `tools/fg_view.bat`, `tools/fg_view.sh` | Opens FlightGear as a live 3D view of SITL (Windows / Mac and Linux). See `docs/3d-viewing.md`. |
-| `tools/start_sitl.sh` | Starts plane-3d SITL at ARC from `~/ardupilot/ArduPlane` with the FlightGear view on (handles the WSL2 address). |
+| `tools/start_sitl.sh` | plane-3d SITL at ARC from `~/ardupilot/ArduPlane`, FlightGear output on (WSL2 host IP handled). `--no-fg` disables; other args go to `sim_vehicle.py`. |
+| `tools/fly_roll.py` | Automated Lua roll inside a geofence (`./aero roll`). See `baseline/README.md`. |
+| `tools/view3d.py` | `.BIN`/`.tlog` to three.js HTML player (`./aero view`). |
+| `tools/fg_view.bat`, `tools/fg_view.sh` | FlightGear native-FDM listener on UDP 5503 (Windows / macOS, Linux). |
+| `params/sitl-macos.parm` | `SIM_FLOAT_EXCEPT 0`, loaded on macOS by `start_sitl.sh`. |

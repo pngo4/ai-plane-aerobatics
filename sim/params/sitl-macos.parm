@@ -1,0 +1,3 @@
+# Apple Silicon SITL: strict floating-point traps stop the simulator at startup
+# (airspeed scaling divides by zero airspeed). Debug aid only; no effect on flight.
+SIM_FLOAT_EXCEPT 0

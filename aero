@@ -63,7 +63,9 @@ cmd_setup() {
         ok "ArduPilot prerequisites installed"
     else
         if is_mac; then
-            "$ARDUPILOT_DIR/Tools/environment_install/install-prereqs-mac.sh" -y
+            # No -y on macOS: it would also install pyenv and the ARM toolchain.
+            echo "   Answer: pyenv N, STM32 toolchain N, add autotest to PATH y, bash completion y."
+            "$ARDUPILOT_DIR/Tools/environment_install/install-prereqs-mac.sh"
         else
             "$ARDUPILOT_DIR/Tools/environment_install/install-prereqs-ubuntu.sh" -y
         fi
@@ -76,6 +78,15 @@ cmd_setup() {
     if [ -x "$ARDUPILOT_DIR/build/sitl/bin/arduplane" ]; then
         ok "build/sitl/bin/arduplane exists (rebuild with: cd $ARDUPILOT_DIR && ./waf plane)"
     else
+        if is_mac; then
+            # Current Xcode dropped the classic linker; the packed AP_FWVersion struct
+            # then fails to link (ArduPilot issue #34890). Local, uncommitted patch.
+            hdr="$ARDUPILOT_DIR/libraries/AP_Common/AP_FWVersion.h"
+            if grep -q 'PACKED' <(grep AP_FWVersion "$hdr"); then
+                sed -i '' '/AP_FWVersion/s/PACKED //' "$hdr"
+                ok "patched AP_FWVersion.h for the macOS linker (git stash before changing tags)"
+            fi
+        fi
         echo "   First build takes 30-60 minutes."
         (cd "$ARDUPILOT_DIR" && ./waf configure --board sitl && ./waf plane)
     fi
@@ -105,9 +116,11 @@ cmd_setup() {
         python3 -m venv "$VENV"
     fi
     "$VENV/bin/pip" install -q --upgrade pip
-    # CPU build of PyTorch first, so stable-baselines3 doesn't pull the large GPU build
-    "$VENV/bin/pip" show torch >/dev/null 2>&1 || \
-        "$VENV/bin/pip" install -q torch --index-url https://download.pytorch.org/whl/cpu
+    # PyTorch first (CPU build on Linux), so stable-baselines3 doesn't pull the large GPU build
+    if ! "$VENV/bin/pip" show torch >/dev/null 2>&1; then
+        if is_mac; then "$VENV/bin/pip" install -q torch
+        else "$VENV/bin/pip" install -q torch --index-url https://download.pytorch.org/whl/cpu; fi
+    fi
     "$VENV/bin/pip" install -q -r "$REPO/requirements.txt"
     ok "packages installed"
 
