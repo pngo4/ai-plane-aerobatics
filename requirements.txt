@@ -2,6 +2,7 @@ pymavlink
 numpy
 pandas
 matplotlib
+plotly
 jupyter
 gymnasium
 stable-baselines3

@@ -108,7 +108,7 @@ Logs land in `~/ardupilot/ArduPlane/logs/*.BIN`. Do not commit them; put them on
 sudo apt install -y python3-venv
 python3 -m venv ~/venvs/aero
 source ~/venvs/aero/bin/activate
-pip install pymavlink numpy pandas matplotlib jupyter
+pip install pymavlink numpy pandas matplotlib plotly jupyter
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install gymnasium stable-baselines3   # for the RL stage later
 ```
@@ -118,6 +118,8 @@ Quick check that pymavlink reads a log:
 ```bash
 python -c "from pymavlink import mavutil; m=mavutil.mavlink_connection('$(ls -t ~/ardupilot/ArduPlane/logs/*.BIN | head -1)'); print(m.recv_match(type='ATT'))"
 ```
+
+To see a flight in 3D, run `python sim/tools/view3d.py <log>.BIN` from the repo folder (see [3d-viewing.md](3d-viewing.md)).
 
 ## 6. For later
 

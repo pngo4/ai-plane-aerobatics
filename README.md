@@ -22,6 +22,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 
 1. Windows setup (WSL2, ArduPilot SITL, Mission Planner, Python): [docs/setup-windows.md](docs/setup-windows.md).
 2. Fly the baseline roll in SITL: [baseline/README.md](baseline/README.md).
+3. See the flight in 3D: [docs/3d-viewing.md](docs/3d-viewing.md).
 
 ## Rules
 

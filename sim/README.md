@@ -24,3 +24,4 @@ sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC
 | Script | What it does |
 |---|---|
 | `tools/fly_roll.py` | Takes off, circles home and flies the Lua aerobatics roll automatically inside a field-shaped geofence. See `baseline/README.md`. |
+| `tools/view3d.py` | Replays a `.BIN` or `.tlog` log in 3D in the browser (path, attitude, Play button). See `docs/3d-viewing.md`. |
