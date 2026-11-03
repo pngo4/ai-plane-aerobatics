@@ -185,7 +185,8 @@ def build_figure(d, east, north, up, args, title):
     size = np.maximum(hi - lo, 0.4 * span) + 0.1 * span
     mid = (lo + hi) / 2
     lo, hi = mid - size / 2, mid + size / 2
-    lo[2], hi[2] = 0.0, size[2]       # ground at the bottom
+    lo[2] = min(0.0, float(up.min()))  # ground (home altitude) at the bottom
+    hi[2] = lo[2] + size[2]
     ranges = [[float(a), float(b)] for a, b in zip(lo, hi)]
 
     # Ground grid at home altitude.
