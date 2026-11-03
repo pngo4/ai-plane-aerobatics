@@ -5,7 +5,7 @@
 #   ./aero sim            FlightGear view + SITL at the ARC field
 #   ./aero roll [opts]    fly the Lua roll (options go to sim/tools/fly_roll.py)
 #   ./aero view [log]     3D replay of a log in the browser (default: newest SITL log)
-#   ./aero stop           stop a leftover SITL / MAVProxy
+#   ./aero stop           stop SITL, MAVProxy and FlightGear
 #
 # Works in Ubuntu (including WSL2 on Windows) and on macOS.
 # To add a step: write a cmd_<name> function and list it in usage().
@@ -180,6 +180,11 @@ cmd_view() {
 cmd_stop() {
     pkill -f 'build/sitl/bin/arduplane' && ok "stopped SITL" || ok "SITL wasn't running"
     pkill -f mavproxy.py && ok "stopped MAVProxy" || true
+    if is_wsl; then
+        taskkill.exe /IM fgfs.exe >/dev/null 2>&1 && ok "closed FlightGear" || true
+    else
+        pkill -x fgfs && ok "closed FlightGear" || true
+    fi
 }
 
 # ------------------------------------------------------------------ main
