@@ -278,10 +278,21 @@ def open_in_browser(path):
     except OSError:
         wsl = False
     if wsl:
-        # WSL has no browser of its own: hand the file to Windows.
+        # WSL has no browser of its own: open the file in Windows' default web
+        # browser (looked up from the https handler, so a .html file association
+        # pointing at Notepad doesn't matter). Falls back to Edge.
         try:
             win = subprocess.check_output(["wslpath", "-w", path], text=True).strip()
-            subprocess.run(["explorer.exe", win], check=False)
+            ps = (
+                "$f = '" + win.replace("'", "''") + "'; $exe = $null; try { "
+                "$id = (Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations"
+                "\\UrlAssociations\\https\\UserChoice').ProgId; "
+                "$cmd = (Get-ItemProperty \"Registry::HKEY_CLASSES_ROOT\\$id\\shell\\open\\command\").'(default)'; "
+                "$exe = ($cmd -split '\"')[1] } catch {}; "
+                "if ($exe -and (Test-Path $exe)) { Start-Process -FilePath $exe -ArgumentList ('\"' + $f + '\"') } "
+                "else { Start-Process msedge -ArgumentList ('\"' + $f + '\"') }"
+            )
+            subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], check=False, cwd="/mnt/c")
             return
         except (OSError, subprocess.CalledProcessError):
             pass
