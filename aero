@@ -122,7 +122,9 @@ start_flightgear() {
     if is_wsl; then
         # FlightGear runs on Windows; start it there and come straight back.
         bat=$(wslpath -w "$REPO/sim/tools/fg_view.bat")
-        (cd /mnt/c && cmd.exe /c start "FlightGear" "$bat") >/dev/null 2>&1 \
+        # (cmd.exe's "start" mangles quoted arguments from WSL, so use PowerShell.)
+        (cd /mnt/c && powershell.exe -NoProfile -Command "Start-Process -FilePath '$bat'") \
+            >/dev/null 2>&1 \
             || echo "Could not start FlightGear from WSL. Double-click sim\\tools\\fg_view.bat instead."
     elif is_mac || command -v fgfs >/dev/null; then
         nohup "$REPO/sim/tools/fg_view.sh" >/dev/null 2>&1 &
