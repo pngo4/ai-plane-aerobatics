@@ -17,7 +17,7 @@ sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC
 
 | Name | Where | Notes |
 |---|---|---|
-| `ARC` | ARC fields (Anteater Recreation Center), UC Irvine | Middle of the field. Heading 120 runs along the field's long axis (NW to SE). Altitude 20 m is approximate. |
+| `ARC` | ARC fields (Anteater Recreation Center), UC Irvine | Middle of the field. Heading 120 runs along the field's long axis (NW to SE). Altitude 45 m matches the FlightGear terrain there (about 44.7 m), so the plane sits on the ground in both. |
 
 ## Tools
 
