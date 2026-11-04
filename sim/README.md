@@ -12,7 +12,7 @@
 
 | File | Purpose |
 |---|---|
-| `tools/start_sitl.sh` | plane-3d SITL at ARC from `~/ardupilot/ArduPlane`, FlightGear output on (WSL2 host IP handled). `--no-fg` disables; other args go to `sim_vehicle.py`. |
+| `tools/start_sitl.sh` | plane-3d SITL at ARC from `~/ardupilot/ArduPlane`, FlightGear output on (WSL2 host IP handled). `--no-fg` disables, `--map` adds the MAVProxy console and map; other args go to `sim_vehicle.py`. |
 | `tools/fly_roll.py` | Automated Lua roll inside a geofence (`./aero roll`). See `baseline/README.md`. |
 | `tools/view3d.py` | `.BIN`/`.tlog` to three.js HTML player (`./aero view`). |
 | `tools/fg_view.bat`, `tools/fg_view.sh` | FlightGear native-FDM listener on UDP 5503 (Windows / macOS, Linux). |

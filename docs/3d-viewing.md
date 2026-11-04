@@ -27,7 +27,7 @@ Manual equivalent:
 
 ```bash
 cd ~/ardupilot/ArduPlane
-sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC --enable-fgview \
+sim_vehicle.py -v ArduPlane -f plane-3d -L ARC --enable-fgview \
   -A "--fg $(ip route show default | awk '{print $3}')"   # -A part: WSL2 NAT only
 ```
 

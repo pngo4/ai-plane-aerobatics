@@ -41,7 +41,7 @@ Then reopen Terminal and rerun `./aero setup`. On macOS it also:
 
 ## 3. Use
 
-Commands are the same as on Windows. **QGroundControl** auto-connects on UDP 14550. Fallback: Comm Links, TCP `127.0.0.1:5762`. Allow incoming connections for `arduplane`, `mavproxy` and QGC when macOS asks.
+Commands are the same as on Windows. **QGroundControl** (optional, `./aero sim --gcs` opens it) auto-connects on UDP 14550. Fallback: Comm Links, TCP `127.0.0.1:5762`. Allow incoming connections for `arduplane`, `mavproxy` and QGC when macOS asks.
 
 ## Troubleshooting
 

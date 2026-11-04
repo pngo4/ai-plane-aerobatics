@@ -77,6 +77,7 @@ class Plane:
         self.dist_home = 0.0
         self.home = None
         self.home_from_ap = False
+        self.prearm_ok = False
         self.fence_breached = False
         self.trick_done = False
         self.trick_started = False
@@ -116,6 +117,9 @@ class Plane:
                 self.roll = math.degrees(msg.roll)
             elif t == "VFR_HUD":
                 self.heading = msg.heading
+            elif t == "SYS_STATUS":
+                self.prearm_ok = bool(msg.onboard_control_sensors_health
+                                      & mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK)
             elif t == "STATUSTEXT":
                 print(f"  [plane] {msg.text}")
                 text = msg.text.lower()
@@ -177,6 +181,21 @@ class Plane:
         if throttle is not None:
             chans[THROTTLE_CHANNEL - 1] = throttle
         self.m.mav.rc_channels_override_send(self.m.target_system, self.m.target_component, *chans)
+
+    def arm(self, timeout_s=120.0):
+        """Arm once pre-arm checks pass; SITL needs about a minute after boot for GPS and EKF."""
+        if not self.prearm_ok:
+            print("Waiting for pre-arm checks (GPS and EKF settle about a minute after SITL starts)")
+        end = time.time() + timeout_s
+        next_try = 0.0
+        while time.time() < end:
+            if self.m.motors_armed():
+                return True
+            if self.prearm_ok and time.time() >= next_try:
+                self.m.arducopter_arm()
+                next_try = time.time() + 3.0   # retry: a check can still fail right after the bit sets
+            self.update(0.2)
+        return False
 
     def get_home(self):
         """Ask the autopilot for its home position (needed to place the fence)."""
@@ -430,8 +449,7 @@ def main():
         if not plane.m.motors_armed():
             print("Taking off")
             plane.set_mode("TAKEOFF")
-            plane.m.arducopter_arm()
-            if not wait_for(plane, plane.m.motors_armed, "arming", 30):
+            if not plane.arm():
                 sys.exit("Could not arm. Check the SITL console for the pre-arm message.")
             wait_for(plane, lambda: plane.rel_alt > 8, "liftoff", 60)
 

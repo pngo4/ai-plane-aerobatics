@@ -10,7 +10,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 
 ```bash
 ./aero setup     # one time: ArduPilot Plane-4.6.3 SITL, Lua aerobatics, Python venv
-./aero sim       # FlightGear + SITL at ARC
+./aero sim       # FlightGear + SITL at ARC (--gcs: Mission Planner/QGC, --map: MAVProxy map)
 ./aero roll      # second terminal: automated Lua roll
 ./aero view      # 3D replay of the newest log
 ./aero stop      # kill SITL, MAVProxy, FlightGear

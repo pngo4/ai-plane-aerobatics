@@ -2,7 +2,7 @@
 # One entry point for the project's repeatable steps. Run from the repo folder:
 #
 #   ./aero setup          one-time setup (ArduPilot SITL, aerobatics script, Python env)
-#   ./aero sim            FlightGear view + SITL at the ARC field
+#   ./aero sim [opts]     FlightGear view + SITL at ARC (--no-fg, --map, --gcs)
 #   ./aero roll [opts]    fly the Lua roll (options go to sim/tools/fly_roll.py)
 #   ./aero view [log]     3D replay of a log in the browser (default: newest SITL log)
 #   ./aero stop           stop SITL, MAVProxy and FlightGear
@@ -154,9 +154,32 @@ start_flightgear() {
     fi
 }
 
+start_gcs() {
+    if is_wsl; then
+        # Standard installer location; set MISSION_PLANNER to a Windows path to override.
+        local mp="${MISSION_PLANNER:-C:\\Program Files (x86)\\Mission Planner\\MissionPlanner.exe}"
+        [ -f "$(wslpath -u "$mp")" ] || { echo "Mission Planner not found at $mp. Set MISSION_PLANNER."; return; }
+        (cd /mnt/c && powershell.exe -NoProfile -Command "Start-Process -FilePath '$mp'") >/dev/null 2>&1
+        echo "Mission Planner: connect over TCP to 127.0.0.1:5762."
+    elif is_mac; then
+        open -a QGroundControl 2>/dev/null || echo "QGroundControl not found in Applications."
+    elif command -v QGroundControl >/dev/null; then
+        nohup QGroundControl >/dev/null 2>&1 &
+    else
+        echo "QGroundControl not on PATH, skipping the ground station."
+    fi
+}
+
 cmd_sim() {
-    local fg=1
-    if [ "$1" = "--no-fg" ]; then fg=0; shift; fi
+    local fg=1 gcs=0 opts=()
+    while true; do
+        case "$1" in
+            --no-fg) fg=0; shift ;;
+            --map)   opts+=(--map); shift ;;
+            --gcs)   gcs=1; shift ;;
+            *) break ;;
+        esac
+    done
     if pgrep -f 'build/sitl/bin/arduplane' >/dev/null; then
         die "SITL is already running. Stop it with: ./aero stop"
     fi
@@ -164,12 +187,13 @@ cmd_sim() {
         say "Starting FlightGear (first load takes a minute)"
         start_flightgear || fg=0
     fi
-    say "Starting SITL. MAVProxy runs in this terminal; use a second one for ./aero roll"
-    if [ $fg = 1 ]; then
-        exec "$REPO/sim/tools/start_sitl.sh" "$@"
-    else
-        exec "$REPO/sim/tools/start_sitl.sh" --no-fg "$@"
+    if [ $gcs = 1 ]; then
+        say "Starting the ground station"
+        start_gcs
     fi
+    [ $fg = 1 ] || opts+=(--no-fg)
+    say "Starting SITL. MAVProxy runs in this terminal; use a second one for ./aero roll"
+    exec "$REPO/sim/tools/start_sitl.sh" "${opts[@]}" "$@"
 }
 
 # ------------------------------------------------------------------ fly / view

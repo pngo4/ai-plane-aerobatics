@@ -37,12 +37,12 @@ A GitHub Desktop clone also works from `/mnt/c/Users/<user>/Documents/GitHub/ai-
 
 | Command | Action |
 |---|---|
-| `./aero sim` | FlightGear (Windows) + SITL at ARC. MAVProxy in this terminal. `-w` wipes params. |
+| `./aero sim` | FlightGear (Windows) + SITL at ARC. MAVProxy in this terminal. `--gcs` also opens Mission Planner, `--map` the MAVProxy console and map, `--no-fg` skips FlightGear, `-w` wipes params. |
 | `./aero roll` | Automated roll ([baseline/README.md](../baseline/README.md)). |
 | `./aero view [log]` | Browser 3D replay ([3d-viewing.md](3d-viewing.md)). |
 | `./aero stop` | Kill SITL, MAVProxy and FlightGear. |
 
-**Mission Planner:** connect over TCP to `127.0.0.1:5762` (not UDP). Allow it through the firewall.
+**Mission Planner** (optional, for watching; `./aero sim --gcs` opens it from the default install folder, or set `MISSION_PLANNER` to its Windows path): connect over TCP to `127.0.0.1:5762` (not UDP). Allow it through the firewall. `./aero roll` does not need it; it waits for GPS/EKF pre-arm checks (about a minute after SITL starts) before arming.
 
 Logs go to `~/ardupilot/ArduPlane/logs/*.BIN`.
 
