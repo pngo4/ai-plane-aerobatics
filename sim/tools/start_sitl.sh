@@ -27,4 +27,10 @@ elif grep -qi microsoft /proc/version 2>/dev/null; then
     fi
 fi
 
-exec sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC "${FG[@]}" "$@"
+# Apple Silicon: turn off SITL's floating-point traps (see sim/params/sitl-macos.parm).
+EXTRA=()
+if [ "$(uname)" = "Darwin" ]; then
+    EXTRA=(--add-param-file "$(cd "$(dirname "$0")/../params" && pwd)/sitl-macos.parm")
+fi
+
+exec sim_vehicle.py -v ArduPlane -f plane-3d --console --map -L ARC "${FG[@]}" "${EXTRA[@]}" "$@"
