@@ -4,6 +4,9 @@
 #   ./aero setup          one-time setup (ArduPilot SITL, aerobatics script, Python env)
 #   ./aero sim [opts]     FlightGear view + SITL at ARC (--no-fg, --map, --gcs)
 #   ./aero roll [opts]    fly the Lua roll (options go to sim/tools/fly_roll.py)
+#   ./aero left-turn [opts]  fly a SITL left turn
+#   ./aero loop [opts]    fly a SITL loop
+#   ./aero data [opts]    convert labeled DataFlash logs to training CSV
 #   ./aero view [log]     3D replay of a log in the browser (default: newest SITL log)
 #   ./aero stop           stop SITL, MAVProxy and FlightGear
 #
@@ -19,7 +22,7 @@ VENV="${AERO_VENV:-$HOME/venvs/aero}"
 ARC_LINE="ARC=$(grep '^ARC=' "$REPO/sim/locations.txt" | cut -d= -f2)"
 
 usage() {
-    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -202,6 +205,18 @@ cmd_roll() {
     exec "$(python_bin)" "$REPO/sim/tools/fly_roll.py" "$@"
 }
 
+cmd_left_turn() {
+    exec "$(python_bin)" "$REPO/sim/tools/fly_left_turn.py" "$@"
+}
+
+cmd_loop() {
+    exec "$(python_bin)" "$REPO/sim/tools/fly_loop.py" "$@"
+}
+
+cmd_data() {
+    exec "$(python_bin)" "$REPO/sim/tools/log_to_csv.py" "$@"
+}
+
 cmd_view() {
     local log="$1"
     if [ -z "$log" ] || [[ "$log" == -* ]]; then
@@ -229,7 +244,8 @@ cmd_stop() {
 cmd="${1:-help}"
 shift || true
 case "$cmd" in
-    setup|sim|roll|view|stop) "cmd_$cmd" "$@" ;;
+    left-turn) cmd_left_turn "$@" ;;
+    setup|sim|roll|loop|data|view|stop) "cmd_$cmd" "$@" ;;
     help|-h|--help) usage ;;
     *) usage; die "unknown command '$cmd'" ;;
 esac

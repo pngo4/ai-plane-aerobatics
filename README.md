@@ -21,8 +21,19 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 | [docs/setup-windows.md](docs/setup-windows.md) | WSL2, Mission Planner, FlightGear |
 | [docs/setup-macos.md](docs/setup-macos.md) | macOS differences, QGroundControl |
 | [docs/3d-viewing.md](docs/3d-viewing.md) | FlightGear live view, browser replay |
-| [baseline/README.md](baseline/README.md) | Lua roll: params, `aero roll` options, manual flying |
+| [baseline/README.md](baseline/README.md) | Lua maneuvers: params, `aero roll` options, manual flying |
 | [sim/README.md](sim/README.md) | Start locations, sim tools |
+| [data/README.md](data/README.md) | Training log conversion, labeling, schema and quality checks |
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `./aero left-turn --help` | SITL left-turn script; see `baseline/README.md` |
+| `./aero loop --help` | SITL loop script; see `baseline/README.md` |
+| `./aero data --help` | Labeled DataFlash log to causal state/action CSV and quality metadata |
+
+See [data/README.md](data/README.md) for labeling, channel calibration, output schema and split rules.
 
 ## Layout
 

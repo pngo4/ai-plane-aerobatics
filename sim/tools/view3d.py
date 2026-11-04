@@ -25,6 +25,8 @@ import webbrowser
 import numpy as np
 from pymavlink import mavutil
 
+from log_io import open_flight_log
+
 EARTH_RADIUS = 6378137.0
 
 
@@ -33,7 +35,11 @@ EARTH_RADIUS = 6378137.0
 def read_log(path):
     """Return dict of numpy arrays: t, lat, lon, alt, roll, pitch, yaw (deg),
     plus lists of (t, text) events. Times are seconds from the first sample."""
-    mlog = mavutil.mavlink_connection(path, robust_parsing=True)
+    with open_flight_log(path) as mlog:
+        return _read_log(path, mlog)
+
+
+def _read_log(path, mlog):
     is_bin = path.lower().endswith((".bin", ".log"))
 
     pos, att, events = [], [], []
