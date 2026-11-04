@@ -2,7 +2,8 @@
 # One entry point for the project's repeatable steps. Run from the repo folder:
 #
 #   ./aero setup          one-time setup (ArduPilot SITL, aerobatics script, Python env)
-#   ./aero sim [opts]     FlightGear view + SITL at ARC (--no-fg, --map, --gcs)
+#   ./aero sim [opts]     FlightGear view + SITL at ARC (--model ft3d, --no-fg, --map, --gcs)
+#   ./aero model [name]   build a JSBSim airframe from its .ini and check it (default ft3d)
 #   ./aero roll [opts]    fly the Lua roll (options go to sim/tools/fly_roll.py)
 #   ./aero view [log]     3D replay of a log in the browser (default: newest SITL log)
 #   ./aero stop           stop SITL, MAVProxy and FlightGear
@@ -19,7 +20,7 @@ VENV="${AERO_VENV:-$HOME/venvs/aero}"
 ARC_LINE="ARC=$(grep '^ARC=' "$REPO/sim/locations.txt" | cut -d= -f2)"
 
 usage() {
-    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -177,6 +178,7 @@ cmd_sim() {
             --no-fg) fg=0; shift ;;
             --map)   opts+=(--map); shift ;;
             --gcs)   gcs=1; shift ;;
+            --model) opts+=(--model "$2"); shift 2 ;;
             *) break ;;
         esac
     done
@@ -192,11 +194,17 @@ cmd_sim() {
         start_gcs
     fi
     [ $fg = 1 ] || opts+=(--no-fg)
+    export AERO_PYTHON
+    AERO_PYTHON="$(python_bin)"   # runs JSBSim models (jsbsim package in the venv)
     say "Starting SITL. MAVProxy runs in this terminal; use a second one for ./aero roll"
     exec "$REPO/sim/tools/start_sitl.sh" "${opts[@]}" "$@"
 }
 
 # ------------------------------------------------------------------ fly / view
+
+cmd_model() {
+    exec "$(python_bin)" "$REPO/sim/tools/check_model.py" "$@"
+}
 
 cmd_roll() {
     exec "$(python_bin)" "$REPO/sim/tools/fly_roll.py" "$@"
@@ -216,6 +224,7 @@ cmd_view() {
 
 cmd_stop() {
     pkill -f 'build/sitl/bin/arduplane' && ok "stopped SITL" || ok "SITL wasn't running"
+    pkill -f -- '-m jsbsim[.]script' && ok "stopped JSBSim" || true
     pkill -f mavproxy.py && ok "stopped MAVProxy" || true
     if is_wsl; then
         taskkill.exe /IM fgfs.exe >/dev/null 2>&1 && ok "closed FlightGear" || true
@@ -229,7 +238,7 @@ cmd_stop() {
 cmd="${1:-help}"
 shift || true
 case "$cmd" in
-    setup|sim|roll|view|stop) "cmd_$cmd" "$@" ;;
+    setup|sim|model|roll|view|stop) "cmd_$cmd" "$@" ;;
     help|-h|--help) usage ;;
     *) usage; die "unknown command '$cmd'" ;;
 esac

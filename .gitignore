@@ -11,6 +11,10 @@ mav.parm
 *.mp4
 *.mov
 
+# Generated JSBSim airframes (built from sim/models/<name>/<name>.ini) and SITL's reset file
+sim/models/*/*.xml
+sim/models/*/Engines/motor.xml
+
 # Datasets and models
 data/raw/
 data/processed/

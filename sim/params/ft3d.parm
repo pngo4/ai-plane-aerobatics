@@ -1,0 +1,18 @@
+# FT 3D JSBSim model (sim/models/ft3d). Loaded by start_sitl.sh --model ft3d after
+# ArduPilot's default_params/plane-jsbsim.parm (servo directions, RC, modes).
+# Values saved in eeprom.bin (e.g. by ./aero roll) take priority over these defaults.
+
+# Speeds for a 675 g foamie: stall about 8.5 m/s (sim/tools/check_model.py)
+AIRSPEED_CRUISE  12
+AIRSPEED_MIN     10
+AIRSPEED_MAX     22
+TRIM_THROTTLE    20
+ARSPD_USE        1
+
+# Aerobatics: same limits and scripting setup as ArduPilot's plane-3d
+ROLL_LIMIT_DEG   70
+ACRO_ROLL_RATE   360
+ACRO_LOCKING     2
+SCR_ENABLE       1
+SCR_HEAP_SIZE    350000
+SCR_VM_I_COUNT   400000
