@@ -16,3 +16,25 @@ ACRO_LOCKING     2
 SCR_ENABLE       1
 SCR_HEAP_SIZE    350000
 SCR_VM_I_COUNT   400000
+
+# Attitude controllers. plane-jsbsim.parm's gains are for the 2 m Rascal; the FT 3D gets
+# about 4.5x more rate per unit of stick (roll 1080, pitch 400 deg/s at full stick, 12 m/s,
+# from sim/tools/check_model.py), so those gains made the surfaces oscillate.
+# FF = 45 / (rate per full stick at SCALING_SPEED); P, I, D are the Rascal's scaled by the
+# same factor, then pitch P and I doubled after SITL rolls. Starting point for AUTOTUNE.
+SCALING_SPEED    12
+RLL_RATE_FF      0.042
+RLL_RATE_P       0.053
+RLL_RATE_I       0.044
+RLL_RATE_D       0.0031
+PTCH_RATE_FF     0.114
+PTCH_RATE_P      0.056
+PTCH_RATE_I      0.042
+PTCH_RATE_D      0.0014
+# Yaw rate controller (as plane-3d) holds the nose up through knife edge in rolls.
+# Rudder gives 160 deg/s yaw rate at full stick, 12 m/s.
+YAW_RATE_ENABLE  1
+YAW_RATE_FF      0.28
+YAW_RATE_P       0.25
+YAW_RATE_I       0.25
+YAW_RATE_D       0.012
