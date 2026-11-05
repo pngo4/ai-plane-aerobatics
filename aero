@@ -96,7 +96,9 @@ cmd_setup() {
     mkdir -p "$ARDUPILOT_DIR/ArduPlane/scripts"
     src="$ARDUPILOT_DIR/libraries/AP_Scripting/applets/Aerobatics/FixedWing/plane_aerobatics.lua"
     dst="$ARDUPILOT_DIR/ArduPlane/scripts/plane_aerobatics.lua"
-    if [ -f "$dst" ]; then ok "already in ArduPlane/scripts"; else cp "$src" "$dst"; ok "copied"; fi
+    # Keep it matched to the ArduPilot version: a script from another version can
+    # reference parameters this firmware doesn't have.
+    if cmp -s "$src" "$dst"; then ok "already in ArduPlane/scripts"; else cp "$src" "$dst"; ok "copied (matches $ARDUPILOT_TAG)"; fi
     echo "   (its parameters are set the first time you run ./aero roll)"
 
     say "5/6 ARC start location"
@@ -160,8 +162,11 @@ start_gcs() {
         # Standard installer location; set MISSION_PLANNER to a Windows path to override.
         local mp="${MISSION_PLANNER:-C:\\Program Files (x86)\\Mission Planner\\MissionPlanner.exe}"
         [ -f "$(wslpath -u "$mp")" ] || { echo "Mission Planner not found at $mp. Set MISSION_PLANNER."; return; }
-        (cd /mnt/c && powershell.exe -NoProfile -Command "Start-Process -FilePath '$mp'") >/dev/null 2>&1
-        echo "Mission Planner: connect over TCP to 127.0.0.1:5762."
+        if (cd /mnt/c && powershell.exe -NoProfile -Command "Start-Process -FilePath '$mp'") >/dev/null 2>&1; then
+            echo "Mission Planner: connect over TCP to 127.0.0.1:5762."
+        else
+            echo "Could not start Mission Planner from WSL (Windows interop off?). Open it by hand."
+        fi
     elif is_mac; then
         open -a QGroundControl 2>/dev/null || echo "QGroundControl not found in Applications."
     elif command -v QGroundControl >/dev/null; then
