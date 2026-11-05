@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<!-- APC 10x4.7SF. C_THRUST / C_POWER vs advance ratio J from APC's
+     PER3_10x47SF.dat (1000 rpm block, J up to 0.63); J >= 0.75 extrapolated.
+     Source: https://www.apcprop.com/files/PER3_10x47SF.dat -->
+<propeller name="apc_10x47sf">
+  <ixx unit="SLUG*FT2"> 0.00008 </ixx>
+  <diameter unit="IN"> 10 </diameter>
+  <numblades> 2 </numblades>
+  <minpitch> 11 </minpitch>
+  <maxpitch> 11 </maxpitch>
+
+  <table name="C_THRUST" type="internal">
+    <tableData>
+      0.00  0.134
+      0.09  0.122
+      0.18  0.107
+      0.27  0.089
+      0.36  0.069
+      0.45  0.047
+      0.54  0.024
+      0.63  0.001
+      0.75 -0.030
+      1.00 -0.100
+    </tableData>
+  </table>
+
+  <table name="C_POWER" type="internal">
+    <tableData>
+      0.00  0.055
+      0.09  0.055
+      0.18  0.053
+      0.27  0.050
+      0.36  0.045
+      0.45  0.039
+      0.54  0.032
+      0.63  0.023
+      0.75  0.010
+      1.00 -0.020
+    </tableData>
+  </table>
+</propeller>

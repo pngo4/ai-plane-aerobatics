@@ -1,5 +1,6 @@
 pymavlink
 numpy
+jsbsim
 pandas
 matplotlib
 jupyter
