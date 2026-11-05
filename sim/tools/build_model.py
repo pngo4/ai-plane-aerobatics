@@ -16,12 +16,14 @@ import argparse
 import configparser
 import math
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from string import Template
 
 MODELS_DIR = Path(__file__).resolve().parents[1] / "models"
 TEMPLATE = Path(__file__).resolve().parent / "airframe_template.xml"
 FT2_PER_M2 = 10.7639
+IN_TO_M = 0.0254
 
 # Every key the .ini must have, by section. Missing or extra keys are errors.
 SCHEMA = {
@@ -148,6 +150,17 @@ def effectiveness_table(throw_deg: float, full_throw_eff: float) -> list[tuple[f
                  (1.5 * t, 1.09 * full)])
 
 
+def prop_diameter_m(name: str, propeller: str) -> float:
+    """Diameter from sim/models/<name>/Engines/<propeller>.xml (sets the slipstream on the tail)."""
+    path = MODELS_DIR / name / "Engines" / f"{propeller}.xml"
+    if not path.is_file():
+        raise FileNotFoundError(f"propeller file {path} not found")
+    d = ET.parse(path).find("diameter")
+    if d is None or d.get("unit") != "IN":
+        raise ValueError(f"{path.name}: needs <diameter unit=\"IN\">")
+    return float(d.text) * IN_TO_M
+
+
 def render(name: str, s: dict) -> str:
     """Fill the airframe template from validated settings."""
     span = s["wing_span_mm"] / 1000
@@ -159,7 +172,7 @@ def render(name: str, s: dict) -> str:
     main_k = mass * 9.81 / 2 / 0.010
     main_c = 2 * math.sqrt(main_k * mass / 2)
     tail_k = main_k / 2
-    disk_ft2 = math.pi * 0.127 ** 2 * FT2_PER_M2   # 10 in prop disk
+    disk_ft2 = math.pi * (prop_diameter_m(name, s["propeller"]) / 2) ** 2 * FT2_PER_M2
     side_ratio = (s["fuselage_side_area_cm2"] + s["vtail_area_cm2"]) / 1e4 / area
     v = {
         "name": name, "ini_name": f"{name}.ini",
@@ -213,9 +226,6 @@ def build(name: str) -> Path:
     """Generate sim/models/<name>/<name>.xml and Engines/motor.xml; returns the model folder."""
     folder = MODELS_DIR / name
     s = read_settings(folder / f"{name}.ini")
-    prop = folder / "Engines" / f"{s['propeller']}.xml"
-    if not prop.is_file():
-        raise FileNotFoundError(f"propeller file {prop} not found")
     (folder / f"{name}.xml").write_text(render(name, s))
     (folder / "Engines" / "motor.xml").write_text(render_motor(s))
     return folder
