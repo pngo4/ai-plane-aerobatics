@@ -1,0 +1,24 @@
+#!/bin/bash
+# "JSBSim" command for ArduPilot SITL's JSBSim backend, using the jsbsim Python
+# package from requirements.txt instead of a separately built JSBSim binary.
+# start_sitl.sh puts this folder first on PATH when a JSBSim model is selected.
+#
+# SITL runs: JSBSim --suspend --simulation-rate=R --nice=X --logdirectivefile=F --script=S
+# The Python standalone script takes --nice without a value, and sleeping is not
+# wanted here (SITL steps the simulation), so --nice is dropped.
+#
+# A SITL reboot (e.g. after setting scripting parameters) starts a new JSBSim but
+# leaves the old one running on the same ports, so stop the old one first.
+
+args=()
+script=""
+for a in "$@"; do
+    case "$a" in
+        --nice|--nice=*) ;;
+        --script=*) script="${a#--script=}"; args+=("$a") ;;
+        *) args+=("$a") ;;
+    esac
+done
+[ -n "$script" ] && pkill -f -- "-m jsbsim[.]script .*--script=$script" 2>/dev/null
+# -u: SITL waits for "JSBSim Execution beginning" on a pipe, so the output must not be buffered.
+exec "${AERO_PYTHON:-python3}" -u -m jsbsim.script "${args[@]}"

@@ -11,8 +11,11 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 ```bash
 ./aero setup     # one time: ArduPilot Plane-4.6.3 SITL, Lua aerobatics, Python venv
 ./aero sim       # FlightGear + SITL at ARC (--gcs: Mission Planner/QGC, --map: MAVProxy map)
+                 # --model ft3d: our FT 3D airframe instead of ArduPilot's plane-3d
+./aero model     # build and check the FT 3D model (sim/models/ft3d/ft3d.ini) without SITL
 ./aero roll      # second terminal: automated Lua roll
 ./aero view      # 3D replay of the newest log
+./aero logcheck  # check the newest log has the training data at 20 Hz+
 ./aero stop      # kill SITL, MAVProxy, FlightGear
 ```
 
@@ -22,7 +25,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 | [docs/setup-macos.md](docs/setup-macos.md) | macOS differences, QGroundControl |
 | [docs/3d-viewing.md](docs/3d-viewing.md) | FlightGear live view, browser replay |
 | [baseline/README.md](baseline/README.md) | Lua maneuvers: params, `aero roll` options, manual flying |
-| [sim/README.md](sim/README.md) | Start locations, sim tools |
+| [sim/README.md](sim/README.md) | Start locations, airframe models, sim tools |
 | [data/README.md](data/README.md) | Training log conversion, labeling, schema and quality checks |
 
 ## Commands
@@ -40,12 +43,13 @@ See [data/README.md](data/README.md) for labeling, channel calibration, output s
 | Folder | Contents |
 |---|---|
 | `docs/` | Setup guides, report figures |
-| `sim/` | Start locations, params, `tools/` scripts |
+| `sim/` | Start locations, airframe models, params, `tools/` scripts |
 | `baseline/` | Lua aerobatics baseline |
 | `data/` | Dataset descriptions (no logs) |
 | `ml/` | Behavior cloning and RL |
 | `onboard/` | Pi code: MAVLink in, policy, commands out |
 | `hardware/` | Wiring, parts, FC params |
+| `tests/` | pytest suite, no SITL (`python3 -m pytest tests`) |
 
 ## Rules
 
