@@ -15,6 +15,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 ./aero model     # build and check the FT 3D model (sim/models/ft3d/ft3d.ini) without SITL
 ./aero roll      # second terminal: automated Lua roll
 ./aero view      # 3D replay of the newest log
+./aero logcheck  # check the newest log has the training data at 20 Hz+
 ./aero stop      # kill SITL, MAVProxy, FlightGear
 ```
 
@@ -37,6 +38,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 | `ml/` | Behavior cloning and RL |
 | `onboard/` | Pi code: MAVLink in, policy, commands out |
 | `hardware/` | Wiring, parts, FC params |
+| `tests/` | pytest suite, no SITL (`python3 -m pytest tests`) |
 
 ## Rules
 
