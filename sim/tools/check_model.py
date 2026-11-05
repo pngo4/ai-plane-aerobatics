@@ -15,9 +15,13 @@ import math
 import sys
 from dataclasses import dataclass
 
-import jsbsim
+try:
+    import jsbsim
+except ImportError:
+    sys.exit("The jsbsim Python package is missing. Run ./aero setup (it installs requirements.txt).")
 
 from build_model import build
+
 LBF_TO_N = 4.44822
 LB_TO_KG = 0.453592
 FT_TO_M = 0.3048

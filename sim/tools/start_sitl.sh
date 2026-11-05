@@ -42,7 +42,7 @@ else
         echo "$link exists and is not a link to $src. Move it away first."; exit 1
     fi
     ln -sfn "$src" "$link"
-    export PATH="$SIM_DIR/tools/jsbsim:$PATH"   # "JSBSim" command (pip package wrapper)
+    export PATH="$SIM_DIR/tools/jsbsim_cmd:$PATH"   # "JSBSim" command (pip package wrapper)
     FRAME=(-f jsbsim --model "jsbsim:$MODEL")
     [ -f "$SIM_DIR/params/$MODEL.parm" ] && FRAME+=(--add-param-file "$SIM_DIR/params/$MODEL.parm")
     echo "Model: $MODEL (JSBSim, $src)"

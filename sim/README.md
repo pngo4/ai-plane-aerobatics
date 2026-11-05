@@ -32,7 +32,7 @@ Parameters saved in `ArduPlane/eeprom.bin` (e.g. by `./aero roll`) are shared be
 | `tools/start_sitl.sh` | SITL at ARC from `~/ardupilot/ArduPlane`, FlightGear output on (WSL2 host IP handled). `--model <name>` uses `models/<name>` (default plane-3d), `--no-fg` disables FlightGear, `--map` adds the MAVProxy console and map; other args go to `sim_vehicle.py`. |
 | `tools/build_model.py` | `models/<name>/<name>.ini` to JSBSim `<name>.xml` via `tools/airframe_template.xml`. |
 | `tools/check_model.py` | Offline model check: mass, static thrust, level trim, roll rate (`./aero model`). |
-| `tools/jsbsim/JSBSim` | `JSBSim` command for SITL, running the pip package. |
+| `tools/jsbsim_cmd/JSBSim` | `JSBSim` command for SITL, running the pip package. |
 | `models/ft3d/` | FT 3D settings (`ft3d.ini`) and APC 10x4.7SF prop table. |
 | `params/ft3d.parm` | ArduPilot defaults for the FT 3D (speeds, aerobatic limits, scripting). |
 | `tools/fly_roll.py` | Automated Lua roll inside a geofence (`./aero roll`). See `baseline/README.md`. |

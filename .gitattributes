@@ -3,3 +3,4 @@
 *.py text eol=lf
 *.bat text eol=crlf
 aero text eol=lf
+sim/tools/jsbsim_cmd/JSBSim text eol=lf
