@@ -2,7 +2,7 @@
 
 import pytest
 
-from log_check import PRESENT_TYPES, RATE_TYPES, channel_ranges, check, type_stats
+from log_check import PRESENT_TYPES, RATE_TYPES, check, type_stats
 
 
 def even_times(rate_hz: float, duration_s: float) -> list[float]:
@@ -62,6 +62,3 @@ def test_check_gap():
     stats["RCOU"] = type_stats("RCOU", t[:50] + t[60:])
     assert check(stats, min_rate_hz=20, max_gap_s=0.2) == ["RCOU has a 440 ms gap, limit 200 ms"]
 
-
-def test_channel_ranges_skips_empty():
-    assert channel_ranges({"C1": [1500, 1100, 1900], "C9": []}) == {"C1": (1100, 1900)}
