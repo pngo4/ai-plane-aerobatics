@@ -13,7 +13,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 ./aero sim       # FlightGear + SITL at ARC (--gcs: Mission Planner/QGC, --map: MAVProxy map)
 ./aero roll      # second terminal: automated Lua roll
 ./aero view      # 3D replay of the newest log
-./aero logcheck  # message rates and dataset checks for the newest log
+./aero logcheck  # check the newest log has the training data at 20 Hz+
 ./aero stop      # kill SITL, MAVProxy, FlightGear
 ```
 
@@ -23,7 +23,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 | [docs/setup-macos.md](docs/setup-macos.md) | macOS differences, QGroundControl |
 | [docs/3d-viewing.md](docs/3d-viewing.md) | FlightGear live view, browser replay |
 | [baseline/README.md](baseline/README.md) | Lua roll: params, `aero roll` options, manual flying |
-| [sim/README.md](sim/README.md) | Launch, joystick, stick mapping, logging check, sim tools |
+| [sim/README.md](sim/README.md) | Start locations, sim tools |
 
 ## Layout
 
