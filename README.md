@@ -13,6 +13,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 ./aero sim       # FlightGear + SITL at ARC (--gcs: Mission Planner/QGC, --map: MAVProxy map)
 ./aero roll      # second terminal: automated Lua roll
 ./aero view      # 3D replay of the newest log
+./aero logcheck  # message rates and dataset checks for the newest log
 ./aero stop      # kill SITL, MAVProxy, FlightGear
 ```
 
@@ -22,7 +23,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 | [docs/setup-macos.md](docs/setup-macos.md) | macOS differences, QGroundControl |
 | [docs/3d-viewing.md](docs/3d-viewing.md) | FlightGear live view, browser replay |
 | [baseline/README.md](baseline/README.md) | Lua roll: params, `aero roll` options, manual flying |
-| [sim/README.md](sim/README.md) | Start locations, sim tools |
+| [sim/README.md](sim/README.md) | Launch, joystick, stick mapping, logging check, sim tools |
 
 ## Layout
 
@@ -35,6 +36,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 | `ml/` | Behavior cloning and RL |
 | `onboard/` | Pi code: MAVLink in, policy, commands out |
 | `hardware/` | Wiring, parts, FC params |
+| `tests/` | pytest suite, no SITL (`python3 -m pytest tests`) |
 
 ## Rules
 

@@ -5,6 +5,7 @@
 #   ./aero sim [opts]     FlightGear view + SITL at ARC (--no-fg, --map, --gcs)
 #   ./aero roll [opts]    fly the Lua roll (options go to sim/tools/fly_roll.py)
 #   ./aero view [log]     3D replay of a log in the browser (default: newest SITL log)
+#   ./aero logcheck [log] message rates and dataset checks for a log (default: newest)
 #   ./aero stop           stop SITL, MAVProxy and FlightGear
 #
 # Works in Ubuntu (including WSL2 on Windows) and on macOS.
@@ -19,7 +20,7 @@ VENV="${AERO_VENV:-$HOME/venvs/aero}"
 ARC_LINE="ARC=$(grep '^ARC=' "$REPO/sim/locations.txt" | cut -d= -f2)"
 
 usage() {
-    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -202,16 +203,27 @@ cmd_roll() {
     exec "$(python_bin)" "$REPO/sim/tools/fly_roll.py" "$@"
 }
 
-cmd_view() {
-    local log="$1"
-    if [ -z "$log" ] || [[ "$log" == -* ]]; then
-        log=$(ls -t "$ARDUPILOT_DIR"/ArduPlane/logs/*.BIN 2>/dev/null | head -1)
-        [ -n "$log" ] || die "No logs in $ARDUPILOT_DIR/ArduPlane/logs yet. Fly first, or give a log path."
-        echo "Newest log: $log"
-    else
-        shift
+# Set LOG to $1 if it is a path, else to the newest SITL log.
+# Returns 0 when $1 was used, so the caller can shift it off.
+pick_log() {
+    if [ -n "$1" ] && [[ "$1" != -* ]]; then
+        LOG="$1"
+        return 0
     fi
-    exec "$(python_bin)" "$REPO/sim/tools/view3d.py" "$log" "$@"
+    LOG=$(ls -t "$ARDUPILOT_DIR"/ArduPlane/logs/*.BIN 2>/dev/null | head -1)
+    [ -n "$LOG" ] || die "No logs in $ARDUPILOT_DIR/ArduPlane/logs yet. Fly first, or give a log path."
+    echo "Newest log: $LOG"
+    return 1
+}
+
+cmd_view() {
+    pick_log "$1" && shift
+    exec "$(python_bin)" "$REPO/sim/tools/view3d.py" "$LOG" "$@"
+}
+
+cmd_logcheck() {
+    pick_log "$1" && shift
+    exec "$(python_bin)" "$REPO/sim/tools/log_check.py" "$LOG" "$@"
 }
 
 cmd_stop() {
@@ -229,7 +241,7 @@ cmd_stop() {
 cmd="${1:-help}"
 shift || true
 case "$cmd" in
-    setup|sim|roll|view|stop) "cmd_$cmd" "$@" ;;
+    setup|sim|roll|view|logcheck|stop) "cmd_$cmd" "$@" ;;
     help|-h|--help) usage ;;
     *) usage; die "unknown command '$cmd'" ;;
 esac
