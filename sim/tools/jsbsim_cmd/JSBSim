@@ -20,4 +20,5 @@ for a in "$@"; do
     esac
 done
 [ -n "$script" ] && pkill -f -- "-m jsbsim[.]script .*--script=$script" 2>/dev/null
-exec "${AERO_PYTHON:-python3}" -m jsbsim.script "${args[@]}"
+# -u: SITL waits for "JSBSim Execution beginning" on a pipe, so the output must not be buffered.
+exec "${AERO_PYTHON:-python3}" -u -m jsbsim.script "${args[@]}"
