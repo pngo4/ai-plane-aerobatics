@@ -5,11 +5,9 @@
 #   ./aero sim [opts]     FlightGear view + SITL at ARC (--model ft3d, --no-fg, --map, --gcs)
 #   ./aero model [name]   build a JSBSim airframe from its .ini and check it (default ft3d)
 #   ./aero roll [opts]    fly the Lua roll (options go to sim/tools/fly_roll.py)
-#   ./aero left-turn [opts]  fly a SITL left turn
-#   ./aero loop [opts]    fly a SITL loop
-#   ./aero data [opts]    convert labeled DataFlash logs to training CSV
 #   ./aero view [log]     3D replay of a log in the browser (default: newest SITL log)
 #   ./aero logcheck [log] check a log's message rates (default: newest)
+#   ./aero csv [log]      logcheck, then one training CSV per Lua trick (default: newest)
 #   ./aero stop           stop SITL, MAVProxy and FlightGear
 #
 # Works in Ubuntu (including WSL2 on Windows) and on macOS.
@@ -24,7 +22,7 @@ VENV="${AERO_VENV:-$HOME/venvs/aero}"
 ARC_LINE="ARC=$(grep '^ARC=' "$REPO/sim/locations.txt" | cut -d= -f2)"
 
 usage() {
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -219,18 +217,6 @@ cmd_roll() {
     exec "$(python_bin)" "$REPO/sim/tools/fly_roll.py" "$@"
 }
 
-cmd_left_turn() {
-    exec "$(python_bin)" "$REPO/sim/tools/fly_left_turn.py" "$@"
-}
-
-cmd_loop() {
-    exec "$(python_bin)" "$REPO/sim/tools/fly_loop.py" "$@"
-}
-
-cmd_data() {
-    exec "$(python_bin)" "$REPO/sim/tools/log_to_csv.py" "$@"
-}
-
 # Set LOG to $1 if it is a path, else to the newest SITL log.
 # Returns 0 when $1 was used, so the caller can shift it off.
 pick_log() {
@@ -254,6 +240,12 @@ cmd_logcheck() {
     exec "$(python_bin)" "$REPO/sim/tools/log_check.py" "$LOG" "$@"
 }
 
+cmd_csv() {
+    pick_log "$1" && shift
+    "$(python_bin)" "$REPO/sim/tools/log_check.py" "$LOG" || die "log check failed, not converting"
+    exec "$(python_bin)" "$REPO/sim/tools/log_to_csv.py" "$LOG" "$@"
+}
+
 cmd_stop() {
     pkill -f 'build/sitl/bin/arduplane' && ok "stopped SITL" || ok "SITL wasn't running"
     pkill -f -- '-m jsbsim[.]script' && ok "stopped JSBSim" || true
@@ -270,8 +262,7 @@ cmd_stop() {
 cmd="${1:-help}"
 shift || true
 case "$cmd" in
-    left-turn) cmd_left_turn "$@" ;;
-    setup|sim|model|roll|loop|data|view|logcheck|stop) "cmd_$cmd" "$@" ;;
+    setup|sim|model|roll|view|logcheck|csv|stop) "cmd_$cmd" "$@" ;;
     help|-h|--help) usage ;;
     *) usage; die "unknown command '$cmd'" ;;
 esac
