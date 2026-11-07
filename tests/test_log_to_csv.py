@@ -165,3 +165,17 @@ def test_shared_reader_closes_after_success_and_decode_error(tmp_path):
         with pytest.raises(ValueError, match="bad record"):
             list(iter_log_messages(source, ["MODE"]))
         connection.close.assert_called_once()
+
+
+def test_main_skips_a_trick_with_a_sensor_gap(tmp_path, monkeypatch, capsys):
+    good = flight(start_s=0.4, finish_s=0.6)
+    bad = [msg("MSG", 1.4, Message="Trick 1 started (Axial Roll)"),
+           msg("MSG", 1.6, Message="Finishing Axial Roll!")]
+    records = [m for m in good if not (m.get_type() == "ARSP" and m.TimeUS > 1.0e6)] + bad
+    monkeypatch.setattr(log_to_csv, "iter_log_messages",
+                        lambda path, types: sorted(records, key=lambda m: m.TimeUS))
+    monkeypatch.setattr(sys, "argv", ["log_to_csv.py", str(tmp_path / "f.BIN"),
+                                      "--pad-s", "0", "--out-dir", str(tmp_path)])
+    log_to_csv.main()
+    assert sorted(p.name for p in tmp_path.glob("*.csv")) == ["axial_roll_01.csv"]
+    assert "Skipping Axial Roll at 1.4" in capsys.readouterr().out

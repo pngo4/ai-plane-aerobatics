@@ -5,8 +5,9 @@ A trick runs from the Lua script's "Trick N started (Name)" message to its
 "Finishing Name!" message (trick column 1). Each CSV adds up to --pad-s of
 flight before and after (trick column 0), so the entry and the complete
 recovery are included. Padding stops at a flight-mode change or a neighbouring
-trick. Aborted or unfinished tricks are skipped. Each row is one ATT sample with
-the latest IMU, ARSP, POS, RCIN and RCOU at or before it. Files are named after
+trick. Aborted or unfinished tricks, and tricks with a sample gap over 0.25 s,
+are skipped. Each row is one ATT sample with the latest IMU, ARSP, POS, RCIN
+and RCOU at or before it. Files are named after
 the trick, numbered per log: axial_roll_01.csv, ... Columns: data/README.md.
 
     ./aero csv                                  # newest SITL log
@@ -212,10 +213,17 @@ def main() -> None:
         done = [(t, w) for t, w in zip(tricks, spans) if t.status == "finished"]
         if not done:
             raise ValueError("no finished Lua tricks in the log")
-        tables = [build_rows(log.series, t, w) for t, w in done]
+        kept = []
+        for t, w in done:
+            try:
+                kept.append((t, w, build_rows(log.series, t, w)))
+            except ValueError as error:   # e.g. a sensor gap: drop this trick, keep the rest
+                print(f"Skipping {error}")
+        if not kept:
+            raise ValueError("no usable Lua tricks in the log")
         out_dir.mkdir(parents=True, exist_ok=True)
-        names = file_names([t for t, _ in done])
-        for name, (trick, (lo_s, hi_s)), rows in zip(names, done, tables):
+        names = file_names([t for t, _, _ in kept])
+        for name, (trick, (lo_s, hi_s), rows) in zip(names, kept):
             write_csv(out_dir / name, rows)
             print(f"{out_dir / name}: {trick.name} at {trick.start_s:.1f} s, "
                   f"padded {trick.start_s - lo_s:.1f} s before, {hi_s - trick.end_s:.1f} s after, "
