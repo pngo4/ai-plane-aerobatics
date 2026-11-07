@@ -36,6 +36,9 @@ Parameters saved in `ArduPlane/eeprom.bin` (e.g. by `./aero roll`) are shared be
 | `models/ft3d/` | FT 3D settings (`ft3d.ini`) and APC 10x4.7SF prop table. |
 | `params/ft3d.parm` | ArduPilot defaults for the FT 3D (speeds, aerobatic limits, scripting). |
 | `tools/fly_roll.py` | Automated Lua roll inside a geofence (`./aero roll`). See `baseline/README.md`. |
+| `tools/log_to_csv.py` | `.BIN` to one training CSV per Lua trick (`./aero csv`); columns in `data/README.md`. |
+| `tools/plot_trick.py` | Roll and pitch through one trick CSV to a PNG (`docs/figures/roll_baseline.png`). |
+| `tools/log_io.py` | Shared local flight-log opener for replay and conversion. |
 | `tools/view3d.py` | `.BIN`/`.tlog` to three.js HTML player (`./aero view`). |
 | `tools/log_check.py` | Message rates and largest gaps in a `.BIN`; fails if ATT, RCIN or RCOU are under 20 Hz or POS, CTUN, ARSP, BARO, MODE are missing (`./aero logcheck`). |
 | `tools/fg_view.bat`, `tools/fg_view.sh` | FlightGear native-FDM listener on UDP 5503 (Windows / macOS, Linux). |
