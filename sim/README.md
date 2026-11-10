@@ -35,6 +35,7 @@ Parameters saved in `ArduPlane/eeprom.bin` (e.g. by `./aero roll`) are shared be
 | `tools/jsbsim_cmd/JSBSim` | `JSBSim` command for SITL, running the pip package. |
 | `models/ft3d/` | FT 3D settings (`ft3d.ini`) and APC 10x4.7SF prop table. |
 | `params/ft3d.parm` | ArduPilot defaults for the FT 3D (speeds, aerobatic limits, scripting). |
+| `tools/sitl.py` | Shared SITL flight setup: connection, arming, takeoff, field geofence, circling home. Import it for any script that flies the plane. |
 | `tools/fly_roll.py` | Automated Lua roll inside a geofence (`./aero roll`). See `baseline/README.md`. |
 | `tools/log_to_csv.py` | `.BIN` to one training CSV per Lua trick (`./aero csv`); columns in `data/README.md`. |
 | `tools/plot_trick.py` | Roll and pitch through one trick CSV to a PNG (`docs/figures/roll_baseline.png`). |
