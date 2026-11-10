@@ -45,6 +45,7 @@ Read `README.md` first, then the README or doc for the area being changed.
   * Any MAVLink command or RC override sent to a vehicle.
 * **Required safeguards**: code that commands a vehicle must preserve pilot RC override, RTL on abort or `SIGINT`, and geofence enforcement. These must not be weakened or removed without permission.
 * `onboard/` and `hardware/` contain code and parameters intended for the physical aircraft. Apply the same review standard as flight-critical code.
+* **SITL-only scripts** (`sim/tools/`) may arm, take off, set SITL parameters and upload the field geofence through the existing `fly_roll.py` setup without a pilot in the loop. Keep them short, reuse that setup rather than adding new preflight checks, and run them in SITL before committing.
 
 ---
 
