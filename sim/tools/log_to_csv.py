@@ -5,9 +5,11 @@ A trick runs from the Lua script's "Trick N started (Name)" message to its
 "Finishing Name!" message (trick column 1). Each CSV adds up to --pad-s of
 flight before and after (trick column 0), so the entry and the complete
 recovery are included. Padding stops at a flight-mode change or a neighbouring
-trick. Aborted or unfinished tricks, and tricks with a sample gap over 0.25 s,
-are skipped. Each row is one ATT sample with the latest IMU, ARSP, POS, RCIN
-and RCOU at or before it. Files are named after
+trick. Aborted or unfinished tricks (including the script's own "... aborting"
+messages, which it follows with "Finishing"), and tricks with a sample gap over
+0.25 s, are skipped. Each row is one ATT sample with the latest IMU, ARSP, POS,
+RCIN and RCOU at or before it, and the Lua script's latest command (AEXP, added
+by ./aero setup) on trick rows. Files are named after
 the trick, numbered per log: axial_roll_01.csv, ... Columns: data/README.md.
 
     ./aero csv                                  # newest SITL log
@@ -31,14 +33,17 @@ FIELDS = ("maneuver", "t_s", "trick",
           "roll_rad", "pitch_rad", "yaw_rad",
           "roll_rate_rad_s", "pitch_rate_rad_s", "yaw_rate_rad_s",
           "airspeed_m_s", "alt_rel_home_m",
-          *(f"rcin{c}_us" for c in CHANNELS), *(f"rcou{c}_us" for c in CHANNELS))
+          *(f"rcin{c}_us" for c in CHANNELS), *(f"rcou{c}_us" for c in CHANNELS),
+          "roll_rate_cmd_rad_s", "pitch_rate_cmd_rad_s", "yaw_rate_cmd_rad_s",
+          "throttle_cmd_pct")
 # DataFlash type -> fields read from it, in column order
 TOPICS = {"ATT": ("Roll", "Pitch", "Yaw"),
           "IMU": ("GyrX", "GyrY", "GyrZ"),
           "ARSP": ("Airspeed",),
           "POS": ("RelHomeAlt",),
           "RCIN": tuple(f"C{c}" for c in CHANNELS),
-          "RCOU": tuple(f"C{c}" for c in CHANNELS)}
+          "RCOU": tuple(f"C{c}" for c in CHANNELS),
+          "AEXP": ("Thr", "R", "P", "Y")}   # Lua command: throttle %, body rates deg/s
 HELD = ("IMU", "ARSP", "POS", "RCIN", "RCOU")   # sampled at each ATT time
 MAX_AGE_S = 0.25
 PAD_S = 2.0
@@ -46,6 +51,7 @@ PAD_S = 2.0
 START = re.compile(r"Trick \d+ started \((.+)\)")
 FINISH = re.compile(r"Finishing (.+)!")
 ABORT = "Trick aborted"
+SCRIPT_ABORT = "aborting"   # e.g. "Too low altitude, aborting"; the script then says "Finishing"
 
 Series = tuple[list[float], list[tuple[float, ...]]]   # (t_s, values)
 
@@ -67,15 +73,17 @@ class Log:
 
 def find_tricks(texts: Iterable[tuple[float, str]]) -> list[Trick]:
     """Trick windows from the Lua script's (t_s, MSG text) pairs."""
-    tricks, name, start_s = [], None, 0.0
+    tricks, name, start_s, script_abort = [], None, 0.0, False
     for t_s, text in texts:
         if m := START.fullmatch(text):
             if name is not None:
                 tricks.append(Trick(name, start_s, t_s, "unfinished"))
-            name, start_s = m.group(1), t_s
+            name, start_s, script_abort = m.group(1), t_s, False
+        elif name is not None and SCRIPT_ABORT in text.lower():
+            script_abort = True
         elif name is not None and (FINISH.fullmatch(text) or text == ABORT):
-            tricks.append(Trick(name, start_s, t_s,
-                                "aborted" if text == ABORT else "finished"))
+            aborted = text == ABORT or script_abort
+            tricks.append(Trick(name, start_s, t_s, "aborted" if aborted else "finished"))
             name = None
     if name is not None:
         tricks.append(Trick(name, start_s, math.inf, "unfinished"))
@@ -144,8 +152,26 @@ def collect(messages: Iterable[Any]) -> Log:
     if not modes:
         missing.append("MODE")
     if missing:
-        raise ValueError(f"log has no {', '.join(missing)} messages")
+        hint = " (AEXP: run ./aero setup to patch the Lua script)" if "AEXP" in missing else ""
+        raise ValueError(f"log has no {', '.join(missing)} messages{hint}")
     return Log(series, texts, modes)
+
+
+def expert_command(series: dict[str, Series], trick: Trick, t_s: float) -> tuple:
+    """Latest Lua command at t_s as (roll, pitch, yaw rate rad/s, throttle %).
+
+    Blank outside the trick and before the script's first command in it.
+    """
+    times, values = series["AEXP"]
+    i = bisect_right(times, t_s) - 1
+    if not trick.start_s <= t_s < trick.end_s or i < 0 or times[i] < trick.start_s:
+        return ("", "", "", "")
+    if t_s - times[i] > MAX_AGE_S:
+        raise ValueError(f"{trick.name} at {t_s:.3f} s: no AEXP sample "
+                         f"in the previous {MAX_AGE_S} s")
+    throttle_pct, roll_dps, pitch_dps, yaw_dps = values[i]
+    return (math.radians(roll_dps), math.radians(pitch_dps), math.radians(yaw_dps),
+            throttle_pct)
 
 
 def build_rows(series: dict[str, Series], trick: Trick,
@@ -167,9 +193,11 @@ def build_rows(series: dict[str, Series], trick: Trick,
         flag = int(trick.start_s <= t_s < trick.end_s)
         rows.append(dict(zip(FIELDS, (slug(trick.name), t_s, flag,
                                       *(math.radians(a) for a in (roll, pitch, yaw)),
-                                      *held))))
+                                      *held, *expert_command(series, trick, t_s)))))
     if not any(row["trick"] for row in rows):
         raise ValueError(f"{trick.name} at {trick.start_s:.3f} s: no ATT samples")
+    if not any(row["throttle_cmd_pct"] != "" for row in rows):
+        raise ValueError(f"{trick.name} at {trick.start_s:.3f} s: no AEXP command")
     return rows
 
 

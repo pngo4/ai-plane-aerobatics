@@ -9,9 +9,14 @@ AIRSPEED_MAX     22
 TRIM_THROTTLE    20
 ARSPD_USE        1
 
-# Aerobatics: same limits and scripting setup as ArduPilot's plane-3d
+# Aerobatics: scripting setup as ArduPilot's plane-3d. ArduPlane clamps the Lua script's
+# rate targets (and ACRO stick rates) to ACRO_*_RATE: an axial roll of TRIK1_ARG1 20 m peaks
+# near 36 deg/s per m/s of entry speed (about 720 at 20 m/s) and asks for up to 75 deg/s of
+# yaw in knife edge, so both are above plane-3d's 360 and 60. Full aileron gives about
+# 1080 deg/s and full rudder 160 deg/s at 12 m/s (sim/tools/check_model.py).
 ROLL_LIMIT_DEG   70
-ACRO_ROLL_RATE   360
+ACRO_ROLL_RATE   800
+ACRO_YAW_RATE    120
 ACRO_LOCKING     2
 SCR_ENABLE       1
 SCR_HEAP_SIZE    350000

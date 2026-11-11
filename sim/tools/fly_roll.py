@@ -3,14 +3,16 @@
 
 Takes off, climbs to the entry altitude and circles home in RTL. When the
 plane's heading lines up with the field's long axis, it switches to FBWA,
-triggers the trick switch (RC9), reports the roll status, then goes back
-to RTL so the plane stays over the field. A rectangular geofence shaped like
-the field (long side along --axis, centered on home) sends the plane back
-(RTL) if it ever leaves the field, and stops any remaining rolls.
+holds the entry attitude (wings level by default) for a moment, triggers the
+trick switch (RC9), reports the roll status, then goes back to RTL so the
+plane stays over the field. A rectangular geofence shaped like the field (long
+side along --axis, centered on home) sends the plane back (RTL) if it ever
+leaves the field, and stops any remaining rolls.
 
 Needs SITL running with the aerobatics script and TRIK1 set up
 (see baseline/README.md). Connects to SITL's spare MAVLink port, so
-MAVProxy and Mission Planner can stay connected.
+MAVProxy and Mission Planner can stay connected. Timing uses the autopilot's
+clock, so it also works with SITL's --speedup.
 
     python3 sim/tools/fly_roll.py                 # one roll
     python3 sim/tools/fly_roll.py --rolls 3       # three rolls
@@ -21,17 +23,64 @@ Ctrl+C at any time releases the trick switch and sends the plane home (RTL).
 """
 
 import argparse
+from dataclasses import dataclass
 import sys
-import time
 
 import sitl
 from sitl import angle_diff, distance_m, wait_for
 
 TRICK_CHANNEL = 9          # RC9_OPTION = 300 (trick activation)
+AILERON_CHANNEL = 1
+ELEVATOR_CHANNEL = 2
 SWITCH_CANCEL = 1000
 SWITCH_READY = 1500
 SWITCH_GO = 2000
-FBWA_THROTTLE = 1450       # held only for the moment the plane is in FBWA before the trick
+STICK_CENTER = 1500
+
+
+@dataclass(frozen=True)
+class Entry:
+    """FBWA attitude held just before the trick switch."""
+    bank_deg: float = 0.0     # + = right wing down
+    pitch_deg: float = 0.0    # + = nose up
+    hold_s: float = 0.5       # autopilot seconds in FBWA before the switch
+
+
+@dataclass(frozen=True)
+class StickLimits:
+    """FBWA attitude at full stick (ROLL_LIMIT_DEG, PTCH_LIM_MAX_DEG, PTCH_LIM_MIN_DEG)."""
+    roll_deg: float
+    pitch_up_deg: float
+    pitch_down_deg: float     # negative
+    elevator_reversed: bool   # RC2_REVERSED
+
+
+@dataclass(frozen=True)
+class RollResult:
+    fired_t_s: float | None   # autopilot time the switch went to go; None if never
+    completed: bool           # the trick finished, no fence breach
+
+
+def entry_sticks_us(entry: Entry, limits: StickLimits) -> tuple[int, int]:
+    """(aileron, elevator) PWM that ask FBWA for the entry bank and pitch."""
+    for name, value, lo, hi in (("bank", entry.bank_deg, -limits.roll_deg, limits.roll_deg),
+                                ("pitch", entry.pitch_deg, limits.pitch_down_deg,
+                                 limits.pitch_up_deg)):
+        if not lo <= value <= hi:
+            raise ValueError(f"entry {name} {value} deg is outside FBWA's {lo}..{hi} deg")
+    aileron = entry.bank_deg / limits.roll_deg
+    if entry.pitch_deg >= 0:
+        elevator = entry.pitch_deg / limits.pitch_up_deg
+    else:
+        elevator = -entry.pitch_deg / limits.pitch_down_deg
+    if limits.elevator_reversed:
+        elevator = -elevator
+    return round(STICK_CENTER + 500 * aileron), round(STICK_CENTER + 500 * elevator)
+
+
+def throttle_us(throttle_pct: float) -> int:
+    """RC3 PWM for a throttle percentage (RC3 1000-2000 us)."""
+    return round(1000 + 10 * min(max(throttle_pct, 0.0), 100.0))
 
 
 def parse_args():
@@ -47,12 +96,19 @@ def parse_args():
 
 
 class RollPlane(sitl.Plane):
-    """sitl.Plane plus the Lua trick switch and its status messages."""
+    """sitl.Plane plus the Lua trick switch, its status messages and the roll angle turned."""
 
     def __init__(self, url):
         self.trick_done = False
         self.trick_started = False
+        self.total_roll = 0.0
+        self._last_roll = None
         super().__init__(url)
+
+    def on_attitude(self):
+        if self._last_roll is not None:
+            self.total_roll += (self.roll - self._last_roll + 180) % 360 - 180
+        self._last_roll = self.roll
 
     def on_statustext(self, text):
         super().on_statustext(text)
@@ -61,75 +117,85 @@ class RollPlane(sitl.Plane):
         if "finishing" in text or "trick aborted" in text:
             self.trick_done = True
 
-    def override(self, trick=0, throttle=None):
-        """Override channel 9 (and optionally throttle); leave every other channel alone."""
+    def override(self, trick=0, throttle=None, sticks=None):
+        """Override channel 9, optionally throttle and (aileron, elevator); leave the rest alone."""
         channels = {TRICK_CHANNEL: trick}
         if throttle is not None:
             channels[sitl.THROTTLE_CHANNEL] = throttle
+        if sticks is not None:
+            channels[AILERON_CHANNEL], channels[ELEVATOR_CHANNEL] = sticks
         super().override(channels)
 
+    def stick_limits(self):
+        values = [self.get_param(n) for n in ("ROLL_LIMIT_DEG", "PTCH_LIM_MAX_DEG",
+                                              "PTCH_LIM_MIN_DEG", "RC2_REVERSED")]
+        if None in values:
+            sys.exit("Could not read the FBWA limits (ROLL_LIMIT_DEG, PTCH_LIM_*, RC2_REVERSED)")
+        return StickLimits(values[0], values[1], values[2], bool(values[3]))
 
-def fly_roll(plane, args):
-    """Line up with the field axis, fire the trick from FBWA, measure it, go back to RTL."""
+
+def fly_roll(plane, args, entry=Entry(), limits=None):
+    """Line up with the field axis, hold the entry in FBWA, fire the trick, go back to RTL.
+
+    limits (from plane.stick_limits()) is needed for a banked or pitched entry.
+    """
     plane.fence_breached = False
     plane.trick_done = False
     plane.trick_started = False
+    level = entry.bank_deg == 0 and entry.pitch_deg == 0
+    sticks = (STICK_CENTER, STICK_CENTER) if level else entry_sticks_us(entry, limits)
 
     # Arm the switch in the middle position while still circling in RTL
-    for _ in range(10):
-        plane.override(SWITCH_READY)
-        plane.update(0.2)
+    plane.override(SWITCH_READY)
+    plane.sleep(1.0)
 
     if not wait_for(plane, lambda: min(angle_diff(plane.heading, args.axis),
                                        angle_diff(plane.heading, args.axis + 180)) < 15,
                     "heading along the field", 60):
-        return False
+        return RollResult(None, False)
 
+    throttle = throttle_us(plane.throttle_pct)   # keep RTL's throttle, so the speed holds
     plane.set_mode("FBWA")
-    # Give FBWA a moment to level the wings, so the roll starts from level flight
-    level_end = time.time() + 0.5
-    while time.time() < level_end:
-        plane.override(SWITCH_READY, FBWA_THROTTLE)
-        plane.update(0.1)
+    # Hold the entry attitude (level by default), so the roll starts from it
+    hold_end = plane.now() + entry.hold_s
+    while plane.time_boot_s < hold_end:
+        plane.override(SWITCH_READY, throttle, sticks)
+        plane.update(0.05)
 
     entry_alt = plane.rel_alt
     entry_bank = plane.roll
+    entry_pitch = plane.pitch
+    entry_speed = plane.airspeed
     min_alt = entry_alt
-    total_roll = 0.0
-    last_roll = plane.roll
+    plane.total_roll = 0.0
     max_dist = plane.dist_home
     level_since = None
     entry_pos = plane.pos
     max_run = args.roll_length + 40   # roll plus entry and recovery, m
-    fired = time.time()
+    fired = plane.now()
 
-    end = time.time() + args.trick_time
-    while time.time() < end and not plane.fence_breached:
+    while plane.time_boot_s - fired < args.trick_time and not plane.fence_breached:
         # Don't let the plane fly a long straight line if the trick never
         # starts or runs long: go home instead of hitting the fence.
-        if not plane.trick_started and time.time() - fired > 1.5:
+        if not plane.trick_started and plane.time_boot_s - fired > 1.5:
             print("  Trick did not start, going home")
             break
         if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > max_run:
             print(f"  Flew more than {max_run:.0f} m straight, going home")
             break
-        plane.override(SWITCH_GO, FBWA_THROTTLE)
-        plane.update(0.1)
-        d = plane.roll - last_roll
-        if d > 180:
-            d -= 360
-        elif d < -180:
-            d += 360
-        total_roll += d
-        last_roll = plane.roll
+        # Entry sticks until the script takes over (it ignores them), then centered
+        # so FBWA levels the wings after it
+        plane.override(SWITCH_GO, throttle,
+                       (STICK_CENTER, STICK_CENTER) if plane.trick_started else sticks)
+        plane.update(0.05)
         min_alt = min(min_alt, plane.rel_alt)
         max_dist = max(max_dist, plane.dist_home)
         # "Finishing" arrives before the roll is over: keep going until the
         # wings have been level for a second
         if plane.trick_done:
             if abs(plane.roll) < 8:
-                level_since = level_since or time.time()
-                if time.time() - level_since > 1.0:
+                level_since = level_since or plane.time_boot_s
+                if plane.time_boot_s - level_since > 1.0:
                     break
             else:
                 level_since = None
@@ -137,14 +203,14 @@ def fly_roll(plane, args):
     plane.override(SWITCH_READY)
     plane.set_mode("RTL")
     plane.release()
-    print(f"  entry bank {entry_bank:+.0f} deg, exit bank {plane.roll:+.0f} deg")
+    print(f"  entry {entry_speed:.1f} m/s, bank {entry_bank:+.0f} deg, pitch {entry_pitch:+.0f} deg;"
+          f" exit bank {plane.roll:+.0f} deg")
     print(f"  entry alt {entry_alt:.1f} m, lowest {min_alt:.1f} m, "
           f"loss {entry_alt - min_alt:.1f} m")
-    print(f"  total roll {total_roll:+.0f} deg, farthest from home {max_dist:.0f} m")
+    print(f"  total roll {plane.total_roll:+.0f} deg, farthest from home {max_dist:.0f} m")
     if plane.fence_breached:
-        print("  Fence breached during the roll, stopping here.")
-        return False
-    return True
+        print("  Fence breached during the roll.")
+    return RollResult(fired, plane.trick_done and not plane.fence_breached)
 
 
 def setup_aerobatics(plane):
@@ -202,7 +268,7 @@ def main():
 
         for i in range(args.rolls):
             print(f"Roll {i + 1} of {args.rolls}")
-            if not fly_roll(plane, args):
+            if not fly_roll(plane, args).completed:
                 break
             if i < args.rolls - 1:
                 sitl.circling_home(plane, args.alt, args.radius, seconds=5)
