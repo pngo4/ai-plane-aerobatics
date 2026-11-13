@@ -36,11 +36,13 @@ Parameters saved in `ArduPlane/eeprom.bin` (e.g. by `./aero roll`) are shared be
 
 `tools/roll_dataset.py` starts its own headless SITL with the FT 3D (`start_sitl.sh --headless`: fresh parameters from `ft3d.parm`, no MAVProxy or FlightGear), flies `--rolls` Lua axial rolls with `fly_roll.py`, stops SITL and converts the log. No ground station is needed; FlightGear or a GCS can't attach to this SITL (it serves one MAVLink connection). Output and columns: `data/README.md`.
 
+SITL stops 2^32 us (4295 s, about 100 rolls) after it boots, so a run longer than 3600 s of autopilot time is split into sessions: SITL is stopped and started again with fresh parameters, takes off, and carries on with the next roll. Each session writes its own log; `flights.csv` and `manifest.csv` name the log of every roll.
+
 Before each roll it sets the conditions below, switches LOITER then RTL so RTL picks up the new altitude and radius, waits for 15 s of steady circling (wind settles with `SIM_WIND_TC` 5 s) and for the airspeed to be within 1.5 m/s of the set value, then flies the roll with the drawn FBWA entry attitude held for 1.5 s and until the script takes over. Conditions are a Latin hypercube over the ranges (each 1/n slice of every range used once), from `--seed`; `--nominal` rolls (12 m/s, 40 m, no wind, level entry) are spread through the run as a reference.
 
 | Condition | Set with | Range | Why |
 |---|---|---|---|
-| Entry airspeed | `AIRSPEED_CRUISE` | 11-20 m/s | Stall 8.5 m/s, `AIRSPEED_MIN` 10; up to a fast pass. The roll's rate scales with it (fixed 20 m roll) |
+| Entry airspeed | `AIRSPEED_CRUISE` | 11-15 m/s | Stall 8.5 m/s, `AIRSPEED_MIN` 10; capped at 15 m/s for now (team decision). The roll's rate scales with it (fixed 20 m roll) |
 | Entry altitude | `RTL_ALTITUDE` | 30-60 m | Script aborts 15 m below entry; fence ceiling 120 m. Decorrelates altitude from the actions |
 | Wind speed | `SIM_WIND_SPD` | 0-5 m/s | Up to ~40 % of cruise, a windy day for a 675 g foamie |
 | Wind direction | `SIM_WIND_DIR` | 0-360 deg | Head, cross and tail wind on the roll |
@@ -69,7 +71,7 @@ A roll is clean when every check passes; `manifest.csv` `status` names the first
 | `exit_bank` | More than 20 deg of bank when the script finishes |
 | `data_gap` | A sensor or command sample older than 0.25 s |
 
-Each roll cycle takes about 40 s of autopilot time (15 s settle, up to a lap to line up with the field, 1.5 s entry, 1-2 s roll, 1 s level); the roll itself is 0.9-2.0 s. With `--speedup 8` (default) 60 rolls fly in about 8 min plus a minute of setup: JSBSim (the Python package, at 1200 Hz) holds SITL to about 5x real time on an Apple-silicon Mac, so 16 is no faster. SITL physics and the Lua script run on the autopilot clock and `fly_roll.py` times everything with it, so the logged flight is the same at any speed-up. After a fast roll, `fly_roll.py` may return to RTL before 2 s of recovery are logged ("Flew more than 60 m straight"); the CSV padding is then shorter.
+Each roll cycle takes about 40 s of autopilot time (15 s settle, up to a lap to line up with the field, 1.5 s entry, 1-2 s roll, 1 s level); the roll itself is 0.9-2.0 s. With `--speedup 8` (default) 60 rolls fly in about 8 min, plus a minute of setup per session (about 85 rolls): JSBSim (the Python package, at 1200 Hz) holds SITL to about 5x real time on an Apple-silicon Mac, so 16 is no faster. SITL physics and the Lua script run on the autopilot clock and `fly_roll.py` times its waits with it, so speed-up does not change how a roll is flown. Runs are not bit-identical, though: `fly_roll.py` reacts to MAVLink messages as they arrive in wall time (each check spans about 0.4 s of flight at 8x), so the exact moment of the FBWA switch and the trick switch varies between runs. The same `--seed` gives the same conditions and checks, not the same CSVs; rolls close to a check's limit can pass in one run and fail in another (seed 1: 57 then 60 clean). After a fast roll, `fly_roll.py` may return to RTL before 2 s of recovery are logged ("Flew more than 60 m straight"); the CSV padding is then shorter.
 
 
 | File | Purpose |

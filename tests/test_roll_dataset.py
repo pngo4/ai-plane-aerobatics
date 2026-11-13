@@ -92,3 +92,26 @@ GOOD = {"param_mismatch": "", "clamped": "", "roll_angle_deg": 355.0, "alt_loss_
 ])
 def test_classify_reports_the_first_failed_check(trick, completed, change, status):
     assert classify(trick, completed, {**GOOD, **change}) == status
+
+
+def write_flights(path, with_log):
+    from roll_dataset import FLIGHT_FIELDS
+    fields_ = [f for f in FLIGHT_FIELDS if with_log or f != "log"]
+    row = {"roll": 1, "nominal": 1, **{k: getattr(NOMINAL, k) for k in RANGES},
+           "log": "00000002.BIN", "fired_t_s": 100.5, "completed": 1}
+    with (path / "flights.csv").open("w") as handle:
+        handle.write(",".join(fields_) + "\n" + ",".join(str(row[f]) for f in fields_) + "\n")
+
+
+def test_read_flights_takes_each_rolls_log_or_the_only_log(tmp_path):
+    from roll_dataset import read_flights
+    (tmp_path / "logs").mkdir()
+    for name in ("00000001.BIN", "00000002.BIN"):
+        (tmp_path / "logs" / name).write_bytes(b"")
+    write_flights(tmp_path, with_log=True)
+    assert read_flights(tmp_path) == [(1, NOMINAL, "00000002.BIN", 100.5, True)]
+    write_flights(tmp_path, with_log=False)       # older single-session flight
+    with pytest.raises(ValueError, match="no log column"):
+        read_flights(tmp_path)
+    (tmp_path / "logs" / "00000001.BIN").unlink()
+    assert read_flights(tmp_path)[0][2] == "00000002.BIN"

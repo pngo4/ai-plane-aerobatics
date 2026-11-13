@@ -24,10 +24,12 @@ The last four columns are the labels: the rate targets and throttle the Lua scri
 
 | Path | Contents |
 |---|---|
-| `data/raw/roll_dataset/` | SITL working folder: `logs/*.BIN`, `eeprom.bin`, `flights.csv` (one row per roll flown), `sitl.out` |
+| `data/raw/roll_dataset/` | SITL working folder: `logs/*.BIN` (one per SITL session), `eeprom.bin`, `flights.csv` (one row per roll flown, with its log), `sitl_NN.out` |
 | `data/processed/roll_dataset/axial_roll_NNN.csv` | One clean roll, columns as above. `NNN` is the `roll` number in `manifest.csv` |
 | `data/processed/roll_dataset/manifest.csv` | One row per roll flown, kept or not: conditions, entry state, quality checks |
 | `data/processed/roll_dataset/run.json` | Seed, ranges, git commit, ArduPilot version, SHA-256 of `ft3d.ini` and `ft3d.parm` |
+
+The seed fixes each roll's conditions, not the flight: a rerun gives the same `manifest.csv` conditions but slightly different rows, and can keep or reject a different few rolls (sim/README.md).
 
 `manifest.csv` columns:
 

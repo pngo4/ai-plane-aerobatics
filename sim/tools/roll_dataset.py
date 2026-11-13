@@ -50,7 +50,7 @@ OUT_DIR = REPO / "data" / "processed" / "roll_dataset"
 
 # Varied before each roll, uniform over [low, high]. Why: sim/README.md.
 RANGES = {
-    "airspeed_set_m_s": (11.0, 20.0),   # AIRSPEED_CRUISE; stall 8.5, AIRSPEED_MIN 10
+    "airspeed_set_m_s": (11.0, 15.0),   # AIRSPEED_CRUISE; stall 8.5, AIRSPEED_MIN 10; team cap 15
     "alt_set_m": (30.0, 60.0),          # RTL_ALTITUDE; Lua aborts 15 m below entry
     "wind_spd_m_s": (0.0, 5.0),         # SIM_WIND_SPD
     "wind_dir_deg": (0.0, 360.0),       # wind from, as flown (SIM_WIND_DIR is set 180 deg off)
@@ -70,13 +70,15 @@ WIND_SETTLE_S = 15.0       # steady circling after a change; SITL slews wind wit
 AIRSPEED_TOL_M_S = 1.5
 LOITER_BANK_DEG = 45.0     # RTL circle radius from speed, so it can be flown at 20 m/s
 MATCH_S = 2.0              # Lua start message within this long after the switch
+MAX_BOOT_S = 3600.0        # SITL stops at 2^32 us (4295 s) after boot: start a new SITL session
+                           # before that (a roll cycle is under 300 s even when it times out)
 
 # Clean-roll checks (sim/README.md)
 ROLL_ANGLE_TOL_DEG = 30.0  # roll turned during the trick within 360 +- this
 ALT_LOSS_MAX_M = 10.0
 EXIT_BANK_MAX_DEG = 20.0
 
-FLIGHT_FIELDS = ("roll", "nominal", *RANGES, "fired_t_s", "completed")
+FLIGHT_FIELDS = ("roll", "nominal", *RANGES, "log", "fired_t_s", "completed")
 MANIFEST_FIELDS = ("roll", "csv", "status", "nominal", "log", "fired_t_s", "start_t_s",
                    "end_t_s", *RANGES,
                    "entry_airspeed_m_s", "entry_groundspeed_m_s", "entry_bank_deg",
@@ -238,9 +240,9 @@ def match_trick(tricks: list[Trick], fired_t_s: float | None) -> int | None:
 
 # ------------------------------------------------------------------ SITL and flying (I/O)
 
-def start_sitl(raw_dir: Path, speedup: int) -> subprocess.Popen:
+def start_sitl(raw_dir: Path, speedup: int, session: int) -> subprocess.Popen:
     """Headless SITL in raw_dir; returns once it waits for the MAVLink connection."""
-    out_path = raw_dir / "sitl.out"
+    out_path = raw_dir / f"sitl_{session:02d}.out"
     env = dict(os.environ, AERO_PYTHON=sys.executable)
     with out_path.open("w") as out:
         proc = subprocess.Popen([str(REPO / "sim" / "tools" / "start_sitl.sh"), "--model", MODEL,
@@ -277,60 +279,90 @@ def field_args(c: Conditions, base: argparse.Namespace) -> argparse.Namespace:
                                  "roll_length": ROLL_LENGTH_M, "trick_time": 15.0})
 
 
-def fly(raw_dir: Path, conditions: list[Conditions], speedup: int) -> int:
-    """Fly one roll per condition, appending each to raw_dir/flights.csv; returns rolls flown."""
+def current_log(raw_dir: Path) -> str:
+    """Name of the log SITL is writing (logs/LASTLOG.TXT holds its number; it starts at arming)."""
+    path = raw_dir / "logs" / "LASTLOG.TXT"
+    if not path.is_file():
+        sys.exit(f"No {path}: SITL is not logging")
+    name = f"{int(path.read_text().strip()):08d}.BIN"
+    if not (raw_dir / "logs" / name).is_file():
+        sys.exit(f"LASTLOG.TXT names {name}, which does not exist")
+    return name
+
+
+def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup: int,
+                session: int, writer: csv.DictWriter, handle: Any) -> int:
+    """Boot SITL, take off, and fly conditions[start:] until done or MAX_BOOT_S.
+
+    Each roll is appended to flights.csv as it is flown. Returns the index of the
+    next condition to fly. Ctrl+C sends the plane home, stops SITL and is re-raised.
+    """
     import sitl                                          # pymavlink only needed to fly
     from fly_roll import Entry, RollPlane, fly_roll, setup_aerobatics
 
     parser = argparse.ArgumentParser()
     sitl.add_field_args(parser)
     base = parser.parse_args([])
-    proc = start_sitl(raw_dir, speedup)
+    print(f"SITL session {session}, from roll {start + 1}")
+    proc = start_sitl(raw_dir, speedup, session)
     plane = None
-    flown = 0
+    i = start
     try:
         plane = RollPlane(CONNECT)
         setup_aerobatics(plane)
         for name, value in {**SESSION_PARAMS, "TRIK1_ARG1": ROLL_LENGTH_M}.items():
             plane.ensure_param(name, value)
-        first = field_args(conditions[0], base)
-        if not sitl.setup_field(plane, first):
+        if not sitl.setup_field(plane, field_args(conditions[start], base)):
             sys.exit("The plane never settled into the circle over home.")
+        log = current_log(raw_dir)
         limits = plane.stick_limits()
-        with (raw_dir / "flights.csv").open("w", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=FLIGHT_FIELDS)
-            writer.writeheader()
-            for i, c in enumerate(conditions, 1):
-                print(f"Roll {i} of {len(conditions)}: " + ", ".join(
-                    f"{k} {v}" for k, v in asdict(c).items()))
-                for name, value in roll_params(c).items():
-                    plane.ensure_param(name, value)
-                # RTL reads RTL_ALTITUDE and the radius only when it starts
-                plane.set_mode("LOITER")
-                plane.set_mode("RTL")
-                args = field_args(c, base)
-                if not sitl.circling_home(plane, c.alt_set_m, args.radius, seconds=WIND_SETTLE_S):
-                    sys.exit("The plane did not get back to circling home.")
-                if not sitl.wait_for(plane, lambda: abs(plane.airspeed - c.airspeed_set_m_s)
-                                     < AIRSPEED_TOL_M_S, "entry airspeed", 30):
-                    print(f"  airspeed {plane.airspeed:.1f} m/s, flying anyway (logged)")
-                result = fly_roll(plane, args, Entry(c.bank_set_deg, c.pitch_set_deg, HOLD_S),
-                                  limits)
-                writer.writerow({"roll": i, **asdict(c),
-                                 "fired_t_s": "" if result.fired_t_s is None else result.fired_t_s,
-                                 "completed": int(result.completed)})
-                handle.flush()
-                flown = i
+        while i < len(conditions) and plane.now() < MAX_BOOT_S:
+            c = conditions[i]
+            print(f"Roll {i + 1} of {len(conditions)}: " + ", ".join(
+                f"{k} {v}" for k, v in asdict(c).items()))
+            for name, value in roll_params(c).items():
+                plane.ensure_param(name, value)
+            # RTL reads RTL_ALTITUDE and the radius only when it starts
+            plane.set_mode("LOITER")
+            plane.set_mode("RTL")
+            args = field_args(c, base)
+            if not sitl.circling_home(plane, c.alt_set_m, args.radius, seconds=WIND_SETTLE_S):
+                sys.exit("The plane did not get back to circling home.")
+            if not sitl.wait_for(plane, lambda: abs(plane.airspeed - c.airspeed_set_m_s)
+                                 < AIRSPEED_TOL_M_S, "entry airspeed", 30):
+                print(f"  airspeed {plane.airspeed:.1f} m/s, flying anyway (logged)")
+            result = fly_roll(plane, args, Entry(c.bank_set_deg, c.pitch_set_deg, HOLD_S), limits)
+            writer.writerow({"roll": i + 1, **asdict(c), "log": log,
+                             "fired_t_s": "" if result.fired_t_s is None else result.fired_t_s,
+                             "completed": int(result.completed)})
+            handle.flush()
+            i += 1
         plane.sleep(3)                                   # let the log catch up
     except KeyboardInterrupt:
-        print("\nStopping: sending the plane home; rolls flown so far are kept")
         if plane is not None:
             plane.m.set_mode("RTL")
+        raise
     finally:
         if plane is not None:
             plane.release()
         stop_sitl(proc)
-    return flown
+    return i
+
+
+def fly(raw_dir: Path, conditions: list[Conditions], speedup: int) -> int:
+    """Fly one roll per condition over as many SITL sessions as needed; returns rolls flown."""
+    flown, session = 0, 1
+    with (raw_dir / "flights.csv").open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=FLIGHT_FIELDS)
+        writer.writeheader()
+        try:
+            while flown < len(conditions):
+                flown = fly_session(raw_dir, conditions, flown, speedup, session, writer, handle)
+                session += 1
+        except KeyboardInterrupt:
+            print("\nStopped: the plane was sent home; rolls flown so far are kept")
+    with (raw_dir / "flights.csv").open(newline="") as handle:
+        return sum(1 for _ in csv.DictReader(handle))
 
 
 # ------------------------------------------------------------------ conversion (log I/O)
@@ -367,42 +399,40 @@ def read_log(path: Path) -> tuple[Log, dict, dict]:
     return log, extra, stats
 
 
-def read_flights(raw_dir: Path) -> list[tuple[int, Conditions, float | None, bool]]:
+def read_flights(raw_dir: Path) -> list[tuple[int, Conditions, str, float | None, bool]]:
+    """(roll, conditions, log name, fired_t_s, completed) per row of flights.csv."""
     path = raw_dir / "flights.csv"
     if not path.is_file():
         raise ValueError(f"no {path}: fly first")
+    logs = sorted(p.name for p in (raw_dir / "logs").glob("*.BIN"))
     flights = []
     with path.open(newline="") as handle:
         for row in csv.DictReader(handle):
             kw = {f.name: (int if f.type in ("int", int) else float)(row[f.name])
                   for f in fields(Conditions)}
+            log = row.get("log")
+            if log is None:                 # flown before multi-session runs: a single log
+                if len(logs) != 1:
+                    raise ValueError(f"{path} has no log column and there are {len(logs)} logs")
+                log = logs[0]
             fired = float(row["fired_t_s"]) if row["fired_t_s"] else None
-            flights.append((int(row["roll"]), Conditions(**kw), fired, row["completed"] == "1"))
+            flights.append((int(row["roll"]), Conditions(**kw), log, fired, row["completed"] == "1"))
     if not flights:
         raise ValueError(f"{path} has no rolls")
     return flights
 
 
-def convert(raw_dir: Path, out_dir: Path) -> None:
-    """CSV per clean roll, manifest.csv and run.json from the flight in raw_dir."""
-    flights = read_flights(raw_dir)
-    logs = sorted((raw_dir / "logs").glob("*.BIN"))
-    if not logs:
-        raise ValueError(f"no logs in {raw_dir / 'logs'}")
-    log_path = logs[-1]
+def convert_log(log_path: Path, flights: list, out_dir: Path) -> list[dict]:
+    """CSV per clean roll flown in one log; returns their manifest rows."""
     print(f"Reading {log_path}")
     log, extra, stats = read_log(log_path)
     failures = check(stats, min_rate_hz=20.0, max_gap_s=0.2)
     if failures:
-        raise ValueError("log check failed: " + "; ".join(failures))
+        raise ValueError(f"{log_path.name}: log check failed: " + "; ".join(failures))
     tricks = find_tricks(log.texts)
     spans = windows(tricks, log.modes, PAD_S)
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for old in [*out_dir.glob("axial_roll_*.csv"), out_dir / "manifest.csv"]:
-        old.unlink(missing_ok=True)                      # generated by an earlier conversion
     rows = []
-    for roll, c, fired, completed in flights:
+    for roll, c, _, fired, completed in flights:
         i = match_trick(tricks, fired)
         trick = tricks[i] if i is not None else None
         m = trick_metrics(log, extra, trick, c) if trick and trick.status == "finished" else {}
@@ -427,6 +457,22 @@ def convert(raw_dir: Path, out_dir: Path) -> None:
                      "end_t_s": trick.end_s if trick and math.isfinite(trick.end_s) else "",
                      **{k: getattr(c, k) for k in RANGES},
                      **{k: v for k, v in m.items() if k in MANIFEST_FIELDS}})
+    return rows
+
+
+def convert(raw_dir: Path, out_dir: Path) -> None:
+    """CSV per clean roll, manifest.csv and run.json from the flight in raw_dir, one log at a time."""
+    flights = read_flights(raw_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for old in [*out_dir.glob("axial_roll_*.csv"), out_dir / "manifest.csv"]:
+        old.unlink(missing_ok=True)                      # generated by an earlier conversion
+    rows = []
+    for log in sorted({f[2] for f in flights}):
+        log_path = raw_dir / "logs" / log
+        if not log_path.is_file():
+            raise ValueError(f"flights.csv names {log}, which is not in {raw_dir / 'logs'}")
+        rows += convert_log(log_path, [f for f in flights if f[2] == log], out_dir)
+    rows.sort(key=lambda r: r["roll"])
     with (out_dir / "manifest.csv").open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=MANIFEST_FIELDS)
         writer.writeheader()
