@@ -14,6 +14,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
                  # --model ft3d: our FT 3D airframe instead of ArduPilot's plane-3d
 ./aero model     # build and check the FT 3D model (sim/models/ft3d/ft3d.ini) without SITL
 ./aero roll      # second terminal: automated Lua roll
+./aero maneuver bank-left  # second terminal: 90-degree left bank in FT 3D SITL
 ./aero view      # 3D replay of the newest log
 ./aero logcheck  # check the newest log has the training data at 20 Hz+
 ./aero csv       # logcheck, then one training CSV per Lua trick in data/processed/

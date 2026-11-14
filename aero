@@ -5,6 +5,7 @@
 #   ./aero sim [opts]     FlightGear view + SITL at ARC (--model ft3d, --no-fg, --map, --gcs)
 #   ./aero model [name]   build a JSBSim airframe from its .ini and check it (default ft3d)
 #   ./aero roll [opts]    fly the Lua roll (options go to sim/tools/fly_roll.py)
+#   ./aero maneuver bank-left  bank 90 degrees left and recover in FT 3D SITL
 #   ./aero view [log]     3D replay of a log in the browser (default: newest SITL log)
 #   ./aero logcheck [log] check a log's message rates (default: newest)
 #   ./aero csv [log]      logcheck, then one training CSV per Lua trick (default: newest)
@@ -22,7 +23,7 @@ VENV="${AERO_VENV:-$HOME/venvs/aero}"
 ARC_LINE="ARC=$(grep '^ARC=' "$REPO/sim/locations.txt" | cut -d= -f2)"
 
 usage() {
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -217,6 +218,17 @@ cmd_roll() {
     exec "$(python_bin)" "$REPO/sim/tools/fly_roll.py" "$@"
 }
 
+cmd_maneuver() {
+    if [ "$#" -eq 1 ] && [ "$1" = bank-left ]; then
+        exec "$(python_bin)" "$REPO/sim/tools/fly_roll.py" --bank-left
+    fi
+    if [ "$#" -eq 1 ] && [[ "$1" = --help || "$1" = -h ]]; then
+        echo "Usage: ./aero maneuver bank-left"
+        return
+    fi
+    die "Usage: ./aero maneuver bank-left"
+}
+
 # Set LOG to $1 if it is a path, else to the newest SITL log.
 # Returns 0 when $1 was used, so the caller can shift it off.
 pick_log() {
@@ -262,7 +274,7 @@ cmd_stop() {
 cmd="${1:-help}"
 shift || true
 case "$cmd" in
-    setup|sim|model|roll|view|logcheck|csv|stop) "cmd_$cmd" "$@" ;;
+    setup|sim|model|roll|maneuver|view|logcheck|csv|stop) "cmd_$cmd" "$@" ;;
     help|-h|--help) usage ;;
     *) usage; die "unknown command '$cmd'" ;;
 esac

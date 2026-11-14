@@ -37,6 +37,7 @@ Parameters saved in `ArduPlane/eeprom.bin` (e.g. by `./aero roll`) are shared be
 | `params/ft3d.parm` | ArduPilot defaults for the FT 3D (speeds, aerobatic limits, scripting). |
 | `tools/sitl.py` | Shared SITL flight setup: connection, arming, takeoff, field geofence, circling home. Import it for any script that flies the plane. |
 | `tools/fly_roll.py` | Automated Lua roll inside a geofence (`./aero roll`). See `baseline/README.md`. |
+| `./aero maneuver bank-left` | Automated 90-degree left bank in FT 3D SITL. See [the baseline guide](../baseline/README.md#automated-left-bank-in-ft-3d-sitl). |
 | `tools/log_to_csv.py` | `.BIN` to one training CSV per Lua trick (`./aero csv`); columns in `data/README.md`. |
 | `tools/plot_trick.py` | Roll and pitch through one trick CSV to a PNG (`docs/figures/roll_baseline.png`). |
 | `tools/log_io.py` | Shared local flight-log opener for replay and conversion. |

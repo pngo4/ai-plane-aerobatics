@@ -44,6 +44,8 @@ class Plane:
                                             mavutil.mavlink.MAV_DATA_STREAM_ALL, 10, 1)
         self.rel_alt = 0.0
         self.roll = 0.0
+        self.pitch = 0.0
+        self.airspeed = 0.0
         self.heading = 0.0
         self.dist_home = 0.0
         self.home = None
@@ -84,8 +86,10 @@ class Plane:
                 self.home_from_ap = True
             elif t == "ATTITUDE":
                 self.roll = math.degrees(msg.roll)
+                self.pitch = math.degrees(msg.pitch)
             elif t == "VFR_HUD":
                 self.heading = msg.heading
+                self.airspeed = msg.airspeed
             elif t == "SYS_STATUS":
                 self.prearm_ok = bool(msg.onboard_control_sensors_health
                                       & mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK)
