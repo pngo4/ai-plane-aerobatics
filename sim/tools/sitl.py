@@ -70,7 +70,7 @@ class Plane:
         """Read pending messages and keep altitude, roll, heading and distance current."""
         end = time.time() + timeout
         while time.time() < end:
-            msg = self.m.recv_match(blocking=True, timeout=0.05)
+            msg = self.m.recv_match(blocking=True, timeout=min(0.05, max(0, end - time.time())))
             if msg is None:
                 continue
             t = msg.get_type()
