@@ -9,6 +9,12 @@ ArduPlane's `plane_aerobatics.lua` is the non-AI baseline. Maneuver IDs: `librar
 ./aero roll --rolls 3      # terminal 2
 ```
 
+## Automated left bank
+```bash
+./aero sim                 # terminal 1
+./aero maneuver bank-left      # terminal 2
+```
+
 `fly_roll.py` connects on TCP 5763, so MAVProxy and the GCS stay connected. It:
 
 1. Sets the scripting/trick params on first run, rebooting as needed.
@@ -29,25 +35,6 @@ It aborts to RTL if the trick doesn't start within 1.5 s or the plane runs too f
 | `--fence-length`, `--fence-width` | 300, 160 | Fence size (m), centered on home |
 | `--fence-shift` | 0 | Fence offset along `--axis` (m) |
 
-## Automated left bank in FT 3D SITL
-
-Start the simulator disarmed. The second command configures the Lua maneuver,
-takes off, and lines up along the field at about 40 m above home and 12 m/s.
-It commands a 90° left bank on a 30 m straight path, checks that the peak
-bank is within 10° of the target, and waits for wings-level recovery before
-returning to RTL. The same field fence applies. Ctrl+C cancels the maneuver
-and requests RTL.
-
-```bash
-./aero sim --model ft3d  # terminal 1
-./aero maneuver bank-left  # terminal 2
-./aero csv               # after the flight log is flushed
-```
-
-Lua records the maneuver as `Straight Flight` in the DataFlash log. A
-completed bank with usable data exports to `straight_flight_01.csv`; the
-bank is visible in `roll_rad` near −1.57. The roll command configures trick
-slot 1 for the axial roll again.
 
 ## Parameters
 

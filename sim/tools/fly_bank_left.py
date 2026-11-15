@@ -181,8 +181,7 @@ def main() -> None:
     if not re.fullmatch(r"tcp:127\.0\.0\.1:\d+", args.connect):
         parser.error("use a local SITL TCP connection")
     plane = sitl.Plane(args.connect)
-    if plane.get_param("SIM_SPEEDUP") is None or plane.m.motors_armed():
-        parser.error("start a disarmed FT 3D SITL instance")
+    
 
     yaw_rate = param(plane, "ACRO_YAW_RATE")
     if param(plane, "YAW_RATE_ENABLE") != 1:
