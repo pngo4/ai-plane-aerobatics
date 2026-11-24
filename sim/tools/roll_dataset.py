@@ -39,6 +39,7 @@ from typing import Any, Iterable, Iterator
 import numpy as np
 
 from log_check import PRESENT_TYPES, RATE_TYPES, check, type_stats
+from fly_roll import ROLL_LENGTH_M
 from log_to_csv import (PAD_S, TOPICS, Log, Trick, build_rows, collect, find_tricks,
                         slug, windows, write_csv)
 
@@ -64,7 +65,6 @@ SESSION_PARAMS = {
     "SIM_WIND_T": 1,       # no wind reduction near the ground: the plane feels SIM_WIND_SPD
     "AEROM_KE_RUDD": 0,    # no knife-edge rudder offset: the script commands only rates + throttle
 }
-ROLL_LENGTH_M = 20.0       # TRIK1_ARG1, same as ./aero roll
 HOLD_S = 1.5               # FBWA entry attitude hold before the switch, autopilot s
 WIND_SETTLE_S = 15.0       # steady circling after a change; SITL slews wind with SIM_WIND_TC 5 s
 AIRSPEED_TOL_M_S = 1.5
@@ -74,7 +74,6 @@ MAX_BOOT_S = 3600.0        # SITL stops at 2^32 us (4295 s) after boot: start a 
                            # before that (a roll cycle is under 300 s even when it times out)
 
 # Clean-roll checks (sim/README.md)
-ROLL_ANGLE_TOL_DEG = 30.0  # roll turned during the trick within 360 +- this
 ALT_LOSS_MAX_M = 10.0
 EXIT_BANK_MAX_DEG = 20.0
 
@@ -169,13 +168,29 @@ def classify(trick: Trick | None, completed: bool, m: dict[str, Any]) -> str:
         return "param_mismatch"
     if m["clamped"]:
         return "clamped"
-    if abs(abs(m["roll_angle_deg"]) - 360.0) > ROLL_ANGLE_TOL_DEG:
+    if abs(m["roll_turns"]) != 1:
         return "roll_angle"
     if m["alt_loss_m"] > ALT_LOSS_MAX_M:
         return "alt_loss"
     if abs(m["exit_bank_deg"]) > EXIT_BANK_MAX_DEG:
         return "exit_bank"
     return "clean"
+
+
+def roll_turned(roll_deg: list[float]) -> tuple[float, int]:
+    """(angle turned, full turns) from ATT.Roll samples (deg, -180..180) over a trick.
+
+    The angle is the unwrapped change in bank; it differs from a whole turn by the
+    entry and exit bank (a roll from +17 deg bank to level turns 343 deg), so the
+    full turns are the angle with that difference taken out.
+    """
+    if len(roll_deg) < 2:
+        raise ValueError("need at least two roll samples")
+    angle = 0.0
+    for a, b in zip(roll_deg, roll_deg[1:]):
+        angle += (b - a + 180.0) % 360.0 - 180.0
+    leftover = (angle + 180.0) % 360.0 - 180.0
+    return angle, round((angle - leftover) / 360.0)
 
 
 def latest(series: tuple[list[float], list[tuple]], t_s: float) -> tuple | None:
@@ -189,11 +204,7 @@ def trick_metrics(log: Log, extra: dict, trick: Trick, c: Conditions) -> dict[st
     t0, t1 = trick.start_s, trick.end_s
     arsp, att, pos = (latest(log.series[k], t0) for k in ("ARSP", "ATT", "POS"))
     gps, ekf = latest(extra["GPS"], t0), latest(extra["XKF2"], t0)
-    imu_t, imu_v = log.series["IMU"]
-    roll_deg = 0.0
-    for (ta, va), tb in zip(zip(imu_t, imu_v), imu_t[1:]):
-        if t0 <= ta < t1:
-            roll_deg += math.degrees(va[0]) * (tb - ta)
+    roll_deg, turns = roll_turned([v[0] for t, v in zip(*log.series["ATT"]) if t0 <= t <= t1])
     pos_t, pos_v = log.series["POS"]
     alts = [v[0] for t, v in zip(pos_t, pos_v) if t0 <= t < t1]
     cmd = [v for t, v in zip(*log.series["AEXP"]) if t0 <= t < t1]
@@ -217,7 +228,7 @@ def trick_metrics(log: Log, extra: dict, trick: Trick, c: Conditions) -> dict[st
         "entry_bank_deg": att[0], "entry_pitch_deg": att[1], "entry_alt_m": pos[0],
         "ekf_wind_spd_m_s": math.hypot(vwn, vwe),
         "ekf_wind_dir_deg": math.degrees(math.atan2(-vwe, -vwn)) % 360,   # from, like SIM_WIND_DIR
-        "duration_s": t1 - t0, "roll_angle_deg": roll_deg,
+        "duration_s": t1 - t0, "roll_angle_deg": roll_deg, "roll_turns": turns,
         "alt_loss_m": (pos[0] - min(alts)) if alts else math.nan,
         "exit_bank_deg": latest(log.series["ATT"], t1)[0],
         "max_roll_cmd_deg_s": max((abs(v[1]) for v in cmd), default=math.nan),

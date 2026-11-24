@@ -13,7 +13,7 @@ ArduPlane's `plane_aerobatics.lua` is the non-AI baseline. Maneuver IDs: `librar
 
 1. Sets the scripting/trick params on first run, rebooting as needed.
 2. Uploads a field-shaped fence (breach = RTL), takes off, and circles home in RTL.
-3. For each roll: waits until aligned with `--axis`, switches to FBWA at RTL's throttle, holds wings level for 0.5 s, sets RC9 high, and returns to RTL when wings are level.
+3. For each roll: waits until the ground course is within 10 deg of `--axis` (aimed off by the turn a banked entry adds), switches to FBWA at RTL's throttle, holds wings level for 0.5 s, sets RC9 high, and returns to RTL when wings are level.
 4. Prints entry speed and attitude, altitude loss, total roll angle and max distance from home.
 
 It aborts to RTL if the trick doesn't start within 1.5 s or the plane runs too far straight, and stops flying further rolls. Ctrl+C also sends it home. Times are autopilot time, so it works with SITL `--speedup`. `./aero dataset` uses the same roll with a banked or pitched FBWA entry (`sim/README.md`).
@@ -26,7 +26,7 @@ It aborts to RTL if the trick doesn't start within 1.5 s or the plane runs too f
 | `--alt` | 40 | Entry altitude AGL (m) |
 | `--speed` | 12 | Cruise airspeed (m/s) |
 | `--radius` | 25 | RTL circle radius (m) |
-| `--roll-length` | 20 | Distance per roll, `TRIK1_ARG1` (m) |
+| `--roll-length` | 50 | Distance per roll, `TRIK1_ARG1` (m). Sets the roll rate: 50 m keeps it under `ACRO_ROLL_RATE` 360 up to 20 m/s groundspeed |
 | `--axis` | 120 | Field long-axis heading (deg) |
 | `--fence-length`, `--fence-width` | 300, 160 | Fence size (m), centered on home |
 | `--fence-shift` | 0 | Fence offset along `--axis` (m) |

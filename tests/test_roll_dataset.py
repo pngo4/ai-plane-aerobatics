@@ -7,7 +7,7 @@ import pytest
 
 from fly_roll import Entry, StickLimits, entry_sticks_us, throttle_us
 from log_to_csv import Trick
-from roll_dataset import (NOMINAL, RANGES, Conditions, classify, draw_conditions,
+from roll_dataset import (NOMINAL, RANGES, Conditions, classify, draw_conditions, roll_turned,
                           latin_hypercube, match_trick, roll_params, rtl_radius_m,
                           sim_wind_dir_deg)
 
@@ -72,7 +72,7 @@ def test_match_trick_takes_the_start_just_after_the_switch():
     assert match_trick(tricks, None) is None
 
 
-GOOD = {"param_mismatch": "", "clamped": "", "roll_angle_deg": 355.0, "alt_loss_m": 3.0,
+GOOD = {"param_mismatch": "", "clamped": "", "roll_turns": 1, "alt_loss_m": 3.0,
         "exit_bank_deg": 4.0}
 
 
@@ -85,8 +85,9 @@ GOOD = {"param_mismatch": "", "clamped": "", "roll_angle_deg": 355.0, "alt_loss_
     (Trick("Axial Roll", 1, 2, "finished"), True, {"param_mismatch": "SIM_WIND_SPD=0"},
      "param_mismatch"),
     (Trick("Axial Roll", 1, 2, "finished"), True, {"clamped": "ACRO_ROLL_RATE"}, "clamped"),
-    (Trick("Axial Roll", 1, 2, "finished"), True, {"roll_angle_deg": -300.0}, "roll_angle"),
-    (Trick("Axial Roll", 1, 2, "finished"), True, {"roll_angle_deg": -370.0}, "clean"),
+    (Trick("Axial Roll", 1, 2, "finished"), True, {"roll_turns": 0}, "roll_angle"),
+    (Trick("Axial Roll", 1, 2, "finished"), True, {"roll_turns": 2}, "roll_angle"),
+    (Trick("Axial Roll", 1, 2, "finished"), True, {"roll_turns": -1}, "clean"),
     (Trick("Axial Roll", 1, 2, "finished"), True, {"alt_loss_m": 12.0}, "alt_loss"),
     (Trick("Axial Roll", 1, 2, "finished"), True, {"exit_bank_deg": -25.0}, "exit_bank"),
 ])
@@ -115,3 +116,24 @@ def test_read_flights_takes_each_rolls_log_or_the_only_log(tmp_path):
         read_flights(tmp_path)
     (tmp_path / "logs" / "00000001.BIN").unlink()
     assert read_flights(tmp_path)[0][2] == "00000002.BIN"
+
+
+def ramp(start_deg, turned_deg, n=50):
+    """ATT.Roll samples (-180..180) for a steady roll turning turned_deg from start_deg."""
+    return [(start_deg + turned_deg * k / (n - 1) + 180) % 360 - 180 for k in range(n)]
+
+
+def test_roll_turned_counts_full_turns_from_a_banked_entry():
+    assert roll_turned(ramp(0, 360)) == (pytest.approx(360), 1)
+    assert roll_turned(ramp(17, 343)) == (pytest.approx(343), 1)   # banked entry, level exit
+    assert roll_turned(ramp(-15, -320)) == (pytest.approx(-320), -1)
+    assert roll_turned(ramp(0, 200))[1] == 1      # ends inverted: exit bank check rejects it
+    assert roll_turned(ramp(0, 120))[1] == 0
+    assert roll_turned(ramp(0, 700))[1] == 2
+
+
+def test_hold_turn_is_the_level_turn_during_the_entry_hold():
+    from fly_roll import hold_turn_deg
+    assert hold_turn_deg(0, 12, 1.5) == 0
+    assert hold_turn_deg(-20, 11.8, 1.5) == pytest.approx(-26.0, abs=0.5)   # roll 6, seed 3
+    assert hold_turn_deg(20, 15, 1.5) == pytest.approx(20.5, abs=0.5)

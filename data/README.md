@@ -15,8 +15,11 @@
 | `rcou1_us` ... `rcou4_us` | µs | `RCOU.C1`-`C4` (servo outputs, incl. Lua) |
 | `roll_rate_cmd_rad_s`, `pitch_rate_cmd_rad_s`, `yaw_rate_cmd_rad_s` | rad/s, body frame | `AEXP.R`, `P`, `Y` (logged in deg/s) |
 | `throttle_cmd_pct` | % (0-100) | `AEXP.Thr` |
+| `roll_rate_cmd_lp_rad_s`, `pitch_rate_cmd_lp_rad_s`, `yaw_rate_cmd_lp_rad_s`, `throttle_cmd_lp_pct` | as above | The four commands through a 5 Hz first-order low-pass, restarted at each trick |
 
-The last four columns are the labels: the rate targets and throttle the Lua script passes to `vehicle:set_target_throttle_rate_rpy()`, the same command the policy sends in ACRO. `AEXP` is not in stock ArduPilot: `./aero setup` adds one `logger.write` line next to that call (`baseline/plane_aerobatics_aexp.patch`), logged at the script's 40 Hz. They are blank where the script is not commanding: in the padding, and on a `trick` row before the script's first command (at most one 25 ms loop after the start message).
+The `*_cmd_*` columns are the labels: the rate targets and throttle the Lua script passes to `vehicle:set_target_throttle_rate_rpy()`, the same command the policy sends in ACRO. `AEXP` is not in stock ArduPilot: `./aero setup` adds one `logger.write` line next to that call (`baseline/plane_aerobatics_aexp.patch`), logged every script loop (25-31 ms). They are blank where the script is not commanding: in the padding, and on a `trick` row before the script's first command (one loop after the start message).
+
+Train on the `*_cmd_lp_*` columns. The script's roll command zig-zags by about 130 deg/s from one loop to the next at any SITL speed-up, faster than ArduPlane's rate controller and the servos pass on; between identical nominal rolls that zig-zag is most of the difference in the raw label. The 5 Hz low-pass cuts the spread between nominal rolls from 44 to 19 deg/s RMS while keeping most of the difference the conditions make, and delays the command by about 30 ms.
 
 ## Roll dataset
 
@@ -53,7 +56,7 @@ The seed fixes each roll's conditions, not the flight: a rerun gives the same `m
 | `entry_groundspeed_m_s` | m/s | `GPS.Spd` at `start_t_s` |
 | `ekf_wind_spd_m_s`, `ekf_wind_dir_deg` | m/s, deg from | `XKF2.VWN`, `VWE` (core 0) at `start_t_s`: wind as estimated from JSBSim's airspeed and the GPS. Lags a wind change, so lower than `wind_spd_m_s` on some rolls |
 | `duration_s` | s | `end_t_s - start_t_s` |
-| `roll_angle_deg` | deg | Roll angle turned during the trick (`IMU.GyrX` integrated) |
+| `roll_angle_deg` | deg | Change in bank (`ATT.Roll`, unwrapped) from `start_t_s` to `end_t_s`: 360 minus the entry bank plus the exit bank for one full turn |
 | `alt_loss_m` | m | Entry altitude minus lowest altitude during the trick |
 | `exit_bank_deg` | deg | `ATT.Roll` at `end_t_s` |
 | `max_roll_cmd_deg_s`, `max_pitch_cmd_deg_s`, `max_yaw_cmd_deg_s` | deg/s | Largest `|AEXP.R|`, `|P|`, `|Y|` during the trick |

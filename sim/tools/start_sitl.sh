@@ -95,4 +95,13 @@ if [ -n "$HEADLESS" ]; then
         --home "$HOME_ARC" -I0 "$@"
 fi
 
+if [ "$MODEL" != plane-3d ] && [ "$(uname)" = "Darwin" ] && [ -n "$DISPLAY" ]; then
+    # With DISPLAY set (XQuartz sets it for every Mac app), sim_vehicle.py opens SITL in a new
+    # Terminal window whose fresh login shell has neither jsbsim_cmd on PATH nor AERO_PYTHON,
+    # so SITL can't start JSBSim. Without DISPLAY it runs SITL in the background with this
+    # environment and writes its console to /tmp/ArduPlane.log.
+    unset DISPLAY
+    echo "SITL console: /tmp/ArduPlane.log"
+fi
+
 exec sim_vehicle.py -v ArduPlane "${FRAME[@]}" -L ARC "${MAP[@]}" "${FG[@]}" "${EXTRA[@]}" "$@"

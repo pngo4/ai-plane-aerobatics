@@ -16,7 +16,7 @@ clock, so it also works with SITL's --speedup.
 
     python3 sim/tools/fly_roll.py                 # one roll
     python3 sim/tools/fly_roll.py --rolls 3       # three rolls
-    python3 sim/tools/fly_roll.py --alt 40 --radius 25 --speed 12 --roll-length 20
+    python3 sim/tools/fly_roll.py --alt 40 --radius 25 --speed 12 --roll-length 50
     python3 sim/tools/fly_roll.py --fence-length 300 --fence-width 160 --fence-shift 20
 
 Ctrl+C at any time releases the trick switch and sends the plane home (RTL).
@@ -24,6 +24,7 @@ Ctrl+C at any time releases the trick switch and sends the plane home (RTL).
 
 import argparse
 from dataclasses import dataclass
+import math
 import sys
 
 import sitl
@@ -36,6 +37,7 @@ SWITCH_CANCEL = 1000
 SWITCH_READY = 1500
 SWITCH_GO = 2000
 STICK_CENTER = 1500
+ROLL_LENGTH_M = 50.0       # TRIK1_ARG1: long enough that the roll stays under ACRO_ROLL_RATE 360
 
 
 @dataclass(frozen=True)
@@ -78,6 +80,11 @@ def entry_sticks_us(entry: Entry, limits: StickLimits) -> tuple[int, int]:
     return round(STICK_CENTER + 500 * aileron), round(STICK_CENTER + 500 * elevator)
 
 
+def hold_turn_deg(bank_deg: float, airspeed_m_s: float, hold_s: float) -> float:
+    """Course change while holding bank_deg for hold_s in a level turn (+ = to the right)."""
+    return math.degrees(9.81 * math.tan(math.radians(bank_deg)) / max(airspeed_m_s, 5.0) * hold_s)
+
+
 def throttle_us(throttle_pct: float) -> int:
     """RC3 PWM for a throttle percentage (RC3 1000-2000 us)."""
     return round(1000 + 10 * min(max(throttle_pct, 0.0), 100.0))
@@ -87,8 +94,8 @@ def parse_args():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sitl.add_field_args(p)
-    p.add_argument("--roll-length", type=float, default=20.0,
-                   help="distance flown during the roll, m (default 20)")
+    p.add_argument("--roll-length", type=float, default=ROLL_LENGTH_M,
+                   help=f"distance flown during the roll, m (default {ROLL_LENGTH_M:.0f})")
     p.add_argument("--rolls", type=int, default=1, help="number of rolls to fly")
     p.add_argument("--trick-time", type=float, default=15.0,
                    help="max seconds to wait for one roll to finish (default 15)")
@@ -149,9 +156,14 @@ def fly_roll(plane, args, entry=Entry(), limits=None):
     plane.override(SWITCH_READY)
     plane.sleep(1.0)
 
-    if not wait_for(plane, lambda: min(angle_diff(plane.heading, args.axis),
-                                       angle_diff(plane.heading, args.axis + 180)) < 15,
-                    "heading along the field", 60):
+    # Line up on the ground course, not the heading: the script flies the roll along the
+    # course, which a crosswind turns away from the heading. Aim off by the turn the banked
+    # hold adds, so the roll itself starts along the field.
+    def lined_up():
+        aim = args.axis - hold_turn_deg(entry.bank_deg, plane.airspeed, entry.hold_s)
+        return min(angle_diff(plane.course, aim), angle_diff(plane.course, aim + 180)) < 10
+
+    if not wait_for(plane, lined_up, "course along the field", 60):
         return RollResult(None, False)
 
     throttle = throttle_us(plane.throttle_pct)   # keep RTL's throttle, so the speed holds
@@ -160,7 +172,7 @@ def fly_roll(plane, args, entry=Entry(), limits=None):
     hold_end = plane.now() + entry.hold_s
     while plane.time_boot_s < hold_end:
         plane.override(SWITCH_READY, throttle, sticks)
-        plane.update(0.05)
+        plane.update(sitl.POLL_S)
 
     entry_alt = plane.rel_alt
     entry_bank = plane.roll
@@ -187,7 +199,7 @@ def fly_roll(plane, args, entry=Entry(), limits=None):
         # so FBWA levels the wings after it
         plane.override(SWITCH_GO, throttle,
                        (STICK_CENTER, STICK_CENTER) if plane.trick_started else sticks)
-        plane.update(0.05)
+        plane.update(sitl.POLL_S)
         min_alt = min(min_alt, plane.rel_alt)
         max_dist = max(max_dist, plane.dist_home)
         # "Finishing" arrives before the roll is over: keep going until the
@@ -262,7 +274,7 @@ def main():
     setup_aerobatics(plane)
 
     try:
-        plane.set_param("TRIK1_ARG1", args.roll_length)   # short roll so it stays over the field
+        plane.set_param("TRIK1_ARG1", args.roll_length)   # sets the roll rate (and fits the field)
         if not sitl.setup_field(plane, args):
             return
 

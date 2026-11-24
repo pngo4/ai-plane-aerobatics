@@ -31,6 +31,8 @@ from pymavlink import mavutil
 
 THROTTLE_CHANNEL = 3
 STALL_S = 15.0   # wall seconds without a message from SITL before giving up
+POLL_S = 0.01    # wall seconds per update() in waits: about one message, so a condition is
+                 # seen within one stream period (0.1 s of flight) even at --speedup 8
 
 
 class Plane:
@@ -51,6 +53,7 @@ class Plane:
         self.roll = 0.0
         self.pitch = 0.0
         self.heading = 0.0
+        self.course = 0.0         # ground course, deg (where the plane is going, wind included)
         self.airspeed = 0.0       # m/s
         self.throttle_pct = 0.0
         self.time_boot_s = 0.0    # autopilot clock
@@ -92,6 +95,8 @@ class Plane:
                     self.home = (lat, lon)  # until the autopilot reports its real home
                 self.pos = (lat, lon)
                 self.dist_home = distance_m(self.home, (lat, lon))
+                if math.hypot(msg.vx, msg.vy) > 100:   # cm/s; no course when nearly still
+                    self.course = math.degrees(math.atan2(msg.vy, msg.vx)) % 360
             elif t == "HOME_POSITION":
                 self.home = (msg.latitude / 1e7, msg.longitude / 1e7)
                 self.home_from_ap = True
@@ -145,14 +150,14 @@ class Plane:
     def now(self) -> float:
         """Autopilot time, s since boot (waits for the first ATTITUDE if needed)."""
         while self.time_boot_s == 0.0:
-            self.update(0.05)
+            self.update(POLL_S)
         return self.time_boot_s
 
     def sleep(self, seconds: float) -> None:
         """Keep reading messages for this many seconds of autopilot time."""
         end = self.now() + seconds
         while self.time_boot_s < end:
-            self.update(0.05)
+            self.update(POLL_S)
 
     def reboot(self) -> None:
         """Reboot the autopilot and wait until it is back."""
@@ -282,7 +287,7 @@ def wait_for(plane: Plane, cond: Callable[[], bool], label: str, timeout_s: floa
     """Wait up to timeout_s of autopilot time for cond()."""
     start = plane.now()
     while plane.time_boot_s - start < timeout_s:
-        plane.update(0.05)
+        plane.update(POLL_S)
         if cond():
             return True
     print(f"Timed out waiting for {label}")
@@ -294,7 +299,7 @@ def circling_home(plane: Plane, alt_m: float, radius_m: float, seconds: float = 
     steady_since = None
     start = plane.now()
     while plane.time_boot_s - start < 180:
-        plane.update(0.05)
+        plane.update(POLL_S)
         ok = abs(plane.rel_alt - alt_m) < 3 and plane.dist_home < radius_m * 1.6
         if ok:
             steady_since = steady_since or plane.time_boot_s

@@ -10,7 +10,7 @@ import pytest
 
 import log_to_csv
 from log_io import iter_log_messages
-from log_to_csv import (FIELDS, Trick, build_rows, collect, file_names, find_tricks,
+from log_to_csv import (FIELDS, Trick, build_rows, collect, file_names, find_tricks, low_pass,
                         mode_span, slug, windows)
 
 
@@ -206,3 +206,26 @@ def test_main_skips_a_trick_with_a_sensor_gap(tmp_path, monkeypatch, capsys):
     log_to_csv.main()
     assert sorted(p.name for p in tmp_path.glob("*.csv")) == ["axial_roll_01.csv"]
     assert "Skipping Axial Roll at 1.4" in capsys.readouterr().out
+
+
+def test_low_pass_starts_at_the_first_sample_and_smooths_a_zig_zag():
+    times = [0.03 * k for k in range(40)]
+    zig = [(100.0 + (60 if k % 2 else -60),) for k in range(40)]
+    out = low_pass(times, zig, 5.0)
+    assert out[0] == (40.0,)
+    assert all(abs(v[0] - 100) < 20 for v in out[20:])          # +-60 swing down to under +-20
+    step = low_pass([0.0, 0.1, 10.0], [(0.0,), (1.0,), (1.0,)], 5.0)
+    assert step[1][0] == pytest.approx(0.1 / (0.1 + 1 / (2 * math.pi * 5)))
+    assert step[2][0] == pytest.approx(1.0, abs=1e-3)
+    with pytest.raises(ValueError):
+        low_pass(times, zig, 0)
+
+
+def test_low_passed_labels_follow_the_commands_on_trick_rows():
+    log = collect(flight())
+    (trick,) = find_tricks(log.texts)
+    rows = build_rows(log.series, trick, (0.9, 1.3))
+    cmd = [r for r in rows if r["trick"] and r["throttle_cmd_pct"] != ""]
+    assert all(r["throttle_cmd_lp_pct"] == pytest.approx(55) for r in cmd)       # constant input
+    assert all(r["roll_rate_cmd_lp_rad_s"] == pytest.approx(math.pi) for r in cmd)
+    assert all(r["throttle_cmd_lp_pct"] == "" for r in rows if not r["trick"])
