@@ -10,7 +10,7 @@ import pytest
 
 import log_to_csv
 from log_io import iter_log_messages
-from log_to_csv import (FIELDS, Trick, build_rows, collect, file_names, find_tricks,
+from log_to_csv import (FIELDS, Trick, build_rows, collect, file_names, find_tricks, low_pass,
                         mode_span, slug, windows)
 
 
@@ -32,6 +32,8 @@ def flight(start_s=1.0, finish_s=1.2, name="Axial Roll"):
                     msg("RCIN", t, C1=1500, C2=1500, C3=1600, C4=1500),
                     msg("RCOU", t, C1=1000 + k, C2=1500, C3=1600, C4=1500),
                     msg("ATT", t, Roll=90, Pitch=0, Yaw=180)]
+        if start_s <= t + 0.01 < finish_s:   # Lua command, just after each ATT sample
+            records.append(msg("AEXP", t + 0.01, Thr=55, R=180, P=0, Y=-90))
     return sorted(records, key=lambda m: m.TimeUS)
 
 
@@ -43,6 +45,14 @@ def test_find_tricks_finished_aborted_unfinished():
     assert find_tricks(texts) == [Trick("Axial Roll", 2, 3, "finished"),
                                   Trick("Loop", 4, 5, "aborted"),
                                   Trick("Axial Roll", 6, math.inf, "unfinished")]
+
+
+def test_script_abort_message_marks_the_next_finish_aborted():
+    texts = [(1, "Trick 1 started (Axial Roll)"), (2, "Too low altitude, aborting"),
+             (2, "Finishing Axial Roll!"),
+             (3, "Trick 1 started (Axial Roll)"), (4, "Finishing Axial Roll!")]
+    assert find_tricks(texts) == [Trick("Axial Roll", 1, 2, "aborted"),
+                                  Trick("Axial Roll", 3, 4, "finished")]
 
 
 def test_slug_and_file_names_number_per_maneuver():
@@ -93,6 +103,20 @@ def test_rows_cover_trick_window_with_units_and_both_actions():
     assert (first["roll_rate_rad_s"], first["yaw_rate_rad_s"]) == (0.1, 0.3)   # IMU instance 0
     assert (first["airspeed_m_s"], first["alt_rel_home_m"]) == (12, 40)
     assert (first["rcin3_us"], first["rcou1_us"]) == (1600, 1025)
+    # no Lua command yet at the start message; then the latest one, in rad/s
+    assert first["throttle_cmd_pct"] == first["roll_rate_cmd_rad_s"] == ""
+    second = rows[1]
+    assert second["roll_rate_cmd_rad_s"] == pytest.approx(math.pi)
+    assert second["yaw_rate_cmd_rad_s"] == pytest.approx(-math.pi / 2)
+    assert (second["pitch_rate_cmd_rad_s"], second["throttle_cmd_pct"]) == (0, 55)
+
+
+def test_commands_are_blank_in_the_padding():
+    log = collect(flight())
+    (trick,) = find_tricks(log.texts)
+    rows = build_rows(log.series, trick, (0.9, 1.3))
+    assert all(r["throttle_cmd_pct"] == "" for r in rows if not r["trick"])
+    assert [r["throttle_cmd_pct"] for r in rows if r["trick"]] == ["", 55, 55, 55, 55]
 
 
 def test_rows_hold_latest_sample_never_a_future_one():
@@ -114,6 +138,8 @@ def test_collect_fails_on_missing_topic_and_time_reset():
         collect([m for m in flight() if m.get_type() != "ARSP"])
     with pytest.raises(ValueError, match="no MODE"):
         collect([m for m in flight() if m.get_type() != "MODE"])
+    with pytest.raises(ValueError, match="no AEXP.*aero setup"):
+        collect([m for m in flight() if m.get_type() != "AEXP"])
     with pytest.raises(ValueError, match="backwards"):
         collect(flight() + [msg("ATT", 0.5, Roll=0, Pitch=0, Yaw=0)])
 
@@ -123,6 +149,7 @@ def test_main_writes_one_csv_per_finished_trick(tmp_path):
                           msg("MSG", 1.6, Message="Trick aborted"),
                           msg("MSG", 1.7, Message="Trick 1 started (Axial Roll)"),
                           msg("MSG", 1.9, Message="Finishing Axial Roll!")]
+    records += [msg("AEXP", 1.71 + 0.04 * k, Thr=50, R=90, P=0, Y=0) for k in range(5)]
     records.sort(key=lambda m: m.TimeUS)
     argv = ["log_to_csv.py", str(tmp_path / "00000002.BIN"), "--pad-s", "0.1",
             "--out-dir", str(tmp_path)]
@@ -179,3 +206,26 @@ def test_main_skips_a_trick_with_a_sensor_gap(tmp_path, monkeypatch, capsys):
     log_to_csv.main()
     assert sorted(p.name for p in tmp_path.glob("*.csv")) == ["axial_roll_01.csv"]
     assert "Skipping Axial Roll at 1.4" in capsys.readouterr().out
+
+
+def test_low_pass_starts_at_the_first_sample_and_smooths_a_zig_zag():
+    times = [0.03 * k for k in range(40)]
+    zig = [(100.0 + (60 if k % 2 else -60),) for k in range(40)]
+    out = low_pass(times, zig, 5.0)
+    assert out[0] == (40.0,)
+    assert all(abs(v[0] - 100) < 20 for v in out[20:])          # +-60 swing down to under +-20
+    step = low_pass([0.0, 0.1, 10.0], [(0.0,), (1.0,), (1.0,)], 5.0)
+    assert step[1][0] == pytest.approx(0.1 / (0.1 + 1 / (2 * math.pi * 5)))
+    assert step[2][0] == pytest.approx(1.0, abs=1e-3)
+    with pytest.raises(ValueError):
+        low_pass(times, zig, 0)
+
+
+def test_low_passed_labels_follow_the_commands_on_trick_rows():
+    log = collect(flight())
+    (trick,) = find_tricks(log.texts)
+    rows = build_rows(log.series, trick, (0.9, 1.3))
+    cmd = [r for r in rows if r["trick"] and r["throttle_cmd_pct"] != ""]
+    assert all(r["throttle_cmd_lp_pct"] == pytest.approx(55) for r in cmd)       # constant input
+    assert all(r["roll_rate_cmd_lp_rad_s"] == pytest.approx(math.pi) for r in cmd)
+    assert all(r["throttle_cmd_lp_pct"] == "" for r in rows if not r["trick"])

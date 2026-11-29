@@ -30,10 +30,17 @@ from typing import Callable
 from pymavlink import mavutil
 
 THROTTLE_CHANNEL = 3
+STALL_S = 15.0   # wall seconds without a message from SITL before giving up
+POLL_S = 0.01    # wall seconds per update() in waits: about one message, so a condition is
+                 # seen within one stream period (0.1 s of flight) even at --speedup 8
 
 
 class Plane:
-    """MAVLink connection to SITL that keeps the latest position, attitude and status."""
+    """MAVLink connection to SITL that keeps the latest position, attitude and status.
+
+    Timing uses the autopilot's clock (time_boot_s), so scripts behave the same
+    when SITL runs faster than real time (--speedup).
+    """
 
     def __init__(self, url: str) -> None:
         print(f"Connecting to {url} ...")
@@ -44,7 +51,13 @@ class Plane:
                                             mavutil.mavlink.MAV_DATA_STREAM_ALL, 10, 1)
         self.rel_alt = 0.0
         self.roll = 0.0
+        self.pitch = 0.0
         self.heading = 0.0
+        self.course = 0.0         # ground course, deg (where the plane is going, wind included)
+        self.airspeed = 0.0       # m/s
+        self.throttle_pct = 0.0
+        self.time_boot_s = 0.0    # autopilot clock
+        self.last_msg_wall = time.time()
         self.dist_home = 0.0
         self.home = None
         self.home_from_ap = False
@@ -70,7 +83,10 @@ class Plane:
         while time.time() < end:
             msg = self.m.recv_match(blocking=True, timeout=0.05)
             if msg is None:
+                if time.time() - self.last_msg_wall > STALL_S:
+                    sys.exit(f"No MAVLink messages from SITL for {STALL_S:.0f} s. Did it stop?")
                 continue
+            self.last_msg_wall = time.time()
             t = msg.get_type()
             if t == "GLOBAL_POSITION_INT":
                 self.rel_alt = msg.relative_alt / 1000.0
@@ -79,19 +95,29 @@ class Plane:
                     self.home = (lat, lon)  # until the autopilot reports its real home
                 self.pos = (lat, lon)
                 self.dist_home = distance_m(self.home, (lat, lon))
+                if math.hypot(msg.vx, msg.vy) > 100:   # cm/s; no course when nearly still
+                    self.course = math.degrees(math.atan2(msg.vy, msg.vx)) % 360
             elif t == "HOME_POSITION":
                 self.home = (msg.latitude / 1e7, msg.longitude / 1e7)
                 self.home_from_ap = True
             elif t == "ATTITUDE":
                 self.roll = math.degrees(msg.roll)
+                self.pitch = math.degrees(msg.pitch)
+                self.time_boot_s = msg.time_boot_ms / 1000.0
+                self.on_attitude()
             elif t == "VFR_HUD":
                 self.heading = msg.heading
+                self.airspeed = msg.airspeed
+                self.throttle_pct = msg.throttle
             elif t == "SYS_STATUS":
                 self.prearm_ok = bool(msg.onboard_control_sensors_health
                                       & mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK)
             elif t == "STATUSTEXT":
                 print(f"  [plane] {msg.text}")
                 self.on_statustext(msg.text.lower())
+
+    def on_attitude(self) -> None:
+        """Called after each ATTITUDE message. Subclasses track what they need."""
 
     def on_statustext(self, text: str) -> None:
         """Handle one lowercased STATUSTEXT. Subclasses add their own messages."""
@@ -111,6 +137,27 @@ class Plane:
     def set_param(self, name: str, value: float) -> None:
         self.m.param_set_send(name, value)
         time.sleep(0.2)
+
+    def ensure_param(self, name: str, value: float, tol: float = 1e-4) -> None:
+        """Set a parameter and read it back; exit if the autopilot didn't take it."""
+        for _ in range(3):
+            self.set_param(name, value)
+            got = self.get_param(name)
+            if got is not None and abs(got - value) <= tol * max(1.0, abs(value)):
+                return
+        sys.exit(f"Could not set {name} to {value} (autopilot has {got})")
+
+    def now(self) -> float:
+        """Autopilot time, s since boot (waits for the first ATTITUDE if needed)."""
+        while self.time_boot_s == 0.0:
+            self.update(POLL_S)
+        return self.time_boot_s
+
+    def sleep(self, seconds: float) -> None:
+        """Keep reading messages for this many seconds of autopilot time."""
+        end = self.now() + seconds
+        while self.time_boot_s < end:
+            self.update(POLL_S)
 
     def reboot(self) -> None:
         """Reboot the autopilot and wait until it is back."""
@@ -237,9 +284,10 @@ def angle_diff(a_deg: float, b_deg: float) -> float:
 
 
 def wait_for(plane: Plane, cond: Callable[[], bool], label: str, timeout_s: float) -> bool:
-    start = time.time()
-    while time.time() - start < timeout_s:
-        plane.update(0.2)
+    """Wait up to timeout_s of autopilot time for cond()."""
+    start = plane.now()
+    while plane.time_boot_s - start < timeout_s:
+        plane.update(POLL_S)
         if cond():
             return True
     print(f"Timed out waiting for {label}")
@@ -247,15 +295,15 @@ def wait_for(plane: Plane, cond: Callable[[], bool], label: str, timeout_s: floa
 
 
 def circling_home(plane: Plane, alt_m: float, radius_m: float, seconds: float = 8) -> bool:
-    """Wait until RTL has the plane circling home at alt_m for a few seconds."""
+    """Wait until RTL has the plane circling home at alt_m for a few seconds (autopilot time)."""
     steady_since = None
-    start = time.time()
-    while time.time() - start < 180:
-        plane.update(0.2)
-        ok = (plane.rel_alt > alt_m - 3 and plane.dist_home < radius_m * 1.6)
+    start = plane.now()
+    while plane.time_boot_s - start < 180:
+        plane.update(POLL_S)
+        ok = abs(plane.rel_alt - alt_m) < 3 and plane.dist_home < radius_m * 1.6
         if ok:
-            steady_since = steady_since or time.time()
-            if time.time() - steady_since > seconds:
+            steady_since = steady_since or plane.time_boot_s
+            if plane.time_boot_s - steady_since > seconds:
                 return True
         else:
             steady_since = None

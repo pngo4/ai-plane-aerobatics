@@ -17,6 +17,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 ./aero view      # 3D replay of the newest log
 ./aero logcheck  # check the newest log has the training data at 20 Hz+
 ./aero csv       # logcheck, then one training CSV per Lua trick in data/processed/
+./aero dataset   # unattended: 60 FT 3D rolls from varied conditions -> data/processed/roll_dataset/
 ./aero stop      # kill SITL, MAVProxy, FlightGear
 ```
 

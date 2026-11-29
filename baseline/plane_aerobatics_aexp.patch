@@ -1,0 +1,12 @@
+--- a/plane_aerobatics.lua
++++ b/plane_aerobatics.lua
+@@ -2822,6 +2822,9 @@
+    end
+ 
+    vehicle:set_target_throttle_rate_rpy(throttle, tot_ang_vel_bf_dps:x(), tot_ang_vel_bf_dps:y(), tot_ang_vel_bf_dps:z())
++   -- ai-plane-aerobatics: log the expert's command exactly as sent (throttle %, body rates deg/s)
++   logger.write('AEXP', 'Thr,R,P,Y', 'ffff', throttle,
++                tot_ang_vel_bf_dps:x(), tot_ang_vel_bf_dps:y(), tot_ang_vel_bf_dps:z())
+    vehicle:set_rudder_offset(rudder_offset_pct, true)
+ 
+    if now - last_named_float_t > 1.0 / NAME_FLOAT_RATE then
