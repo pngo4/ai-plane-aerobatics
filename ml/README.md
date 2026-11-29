@@ -9,7 +9,7 @@ A small MLP learns the Lua roll's commands from the roll dataset (`data/README.m
 ./aero sim --model ft3d --no-fg                  # terminal 1
 ./aero policy --rolls 3                          # terminal 2
 ./aero dataset --seed 2 --policy data/models/roll_bc.npz \
-    --out-dir data/processed/policy_eval --raw-dir data/raw/policy_eval   # test conditions, flown by the policy
+    --out-dir data/processed/policy_eval --raw-dir data/raw/policy_eval   # test conditions, flown by the policy (real time, ~50 min)
 python3 ml/compare_rolls.py data/processed/roll_dataset_test data/processed/policy_eval
 ```
 
@@ -30,11 +30,13 @@ python3 ml/compare_rolls.py data/processed/roll_dataset_test data/processed/poli
 | Network | 2 x 64 tanh, about 5k parameters |
 | Step | Every ATTITUDE message, 25 Hz (requested by `fly_policy.py`) |
 
-Heading change and entry bank (`yaw_change_rad`, `entry_roll_rad`) are available too; adding them did not change the clean count on the test conditions (43/60 both), so they are left out.
+Heading change and entry bank (`yaw_change_rad`, `entry_roll_rad`) are available too; adding them did not change the clean count on the test conditions (43/60 both, at 8x), so they are left out.
 
 ## Result (Nov 29, Ali's Nov 23 dataset, estimated FT 3D mass)
 
-Over the 60 test conditions (seed 2): the policy finished the roll on 56, and 43 passed every clean-roll check (Lua: 60/60). On the 43 clean in both, medians: altitude lost 5.5 m (Lua 5.2), duration 4.1 s (3.9), exit bank 4.7 deg (2.6). Most misses lose 10-14 m from steep banked or nose-up entries.
+Over the 60 test conditions (seed 2), in real time: the policy flew **54 clean rolls** (Lua: 60/60); 3 lost more than 10 m and 3 hit the 15 m abort. On the 54 clean in both, medians: altitude lost 6.1 m (Lua 5.4), duration 3.9 s (3.9), exit bank 3.0 deg (2.6).
+
+Evaluate in real time. At SITL `--speedup 8` the same policy scored 43/60: the policy runs in Python outside the autopilot, so each millisecond of processing is 8 ms of flight and its commands arrive late. The Lua script runs inside the autopilot and is unaffected, which is why `./aero dataset` can collect at 8x. `roll_dataset.py --policy` defaults to `--speedup 1`. At 8x, input noise during training, a 3-network ensemble, or doubling the training data (590 rolls) did not change the score (42-43/60).
 
 ## Runner
 

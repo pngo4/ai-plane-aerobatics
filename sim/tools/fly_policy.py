@@ -12,6 +12,10 @@ flies more than the roll length + 40 m straight, breaches the fence, telemetry
 stops, or Ctrl+C. If the mode leaves ACRO (pilot or failsafe), it stops sending
 overrides at once and leaves the plane to the pilot.
 
+Run SITL in real time (no --speedup): the policy runs here, outside the autopilot, so
+at 8x every millisecond of Python is 8 ms of flight, and the commands arrive late
+(43/60 clean rolls at 8x vs 54/60 in real time on the same test conditions).
+
     ./aero sim --model ft3d --no-fg                    # terminal 1
     ./aero policy                                      # terminal 2, data/models/roll_bc.npz
     python3 sim/tools/fly_policy.py --policy data/models/roll_bc.npz --rolls 3

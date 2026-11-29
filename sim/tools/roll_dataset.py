@@ -559,7 +559,9 @@ def main() -> None:
     p.add_argument("--nominal", type=int, default=5,
                    help="of those, rolls at the nominal conditions (default 5)")
     p.add_argument("--seed", type=int, default=1, help="condition draw seed (default 1)")
-    p.add_argument("--speedup", type=int, default=8, help="SITL speed-up (default 8)")
+    p.add_argument("--speedup", type=int,
+                   help="SITL speed-up (default 8; 1 with --policy: the policy runs in Python "
+                        "outside the autopilot, so faster than real time delays its commands)")
     p.add_argument("--raw-dir", type=Path, default=RAW_DIR,
                    help="SITL folder: logs, flights.csv (default data/raw/roll_dataset)")
     p.add_argument("--out-dir", type=Path, default=OUT_DIR,
@@ -571,6 +573,8 @@ def main() -> None:
     p.add_argument("--convert-only", action="store_true",
                    help="skip flying; convert the flight already in --raw-dir")
     args = p.parse_args()
+    if args.speedup is None:
+        args.speedup = 1 if args.policy else 8
     raw_dir, out_dir = args.raw_dir.resolve(), args.out_dir.resolve()
     try:
         if not args.convert_only:
