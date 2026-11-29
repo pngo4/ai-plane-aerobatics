@@ -37,3 +37,6 @@ venv/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Trained policies (ml/train_bc.py)
+data/models/

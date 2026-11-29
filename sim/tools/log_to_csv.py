@@ -56,6 +56,7 @@ PAD_S = 2.0
 START = re.compile(r"Trick \d+ started \((.+)\)")
 FINISH = re.compile(r"Finishing (.+)!")
 ABORT = "Trick aborted"
+GCS_PREFIX = re.compile(r"^(GCS:|SRC=\d+/\d+:)")   # ArduPlane's prefixes on a logged GCS STATUSTEXT
 SCRIPT_ABORT = "aborting"   # e.g. "Too low altitude, aborting"; the script then says "Finishing"
 
 Series = tuple[list[float], list[tuple[float, ...]]]   # (t_s, values)
@@ -80,6 +81,7 @@ def find_tricks(texts: Iterable[tuple[float, str]]) -> list[Trick]:
     """Trick windows from the Lua script's (t_s, MSG text) pairs."""
     tricks, name, start_s, script_abort = [], None, 0.0, False
     for t_s, text in texts:
+        text = GCS_PREFIX.sub("", text)    # fly_policy.py's messages arrive from the GCS
         if m := START.fullmatch(text):
             if name is not None:
                 tricks.append(Trick(name, start_s, t_s, "unfinished"))
@@ -133,8 +135,12 @@ def slug(name: str) -> str:
     return s
 
 
-def collect(messages: Iterable[Any]) -> Log:
-    """Per-topic time series (first IMU/ARSP instance), MSG texts and MODE changes."""
+def collect(messages: Iterable[Any], optional: tuple[str, ...] = ()) -> Log:
+    """Per-topic time series (first IMU/ARSP instance), MSG texts and MODE changes.
+
+    Raises if a topic not in optional has no messages (AEXP is optional for policy
+    flights, where the Lua script does not command).
+    """
     series: dict[str, Series] = {kind: ([], []) for kind in TOPICS}
     texts, modes = [], []
     for m in messages:
@@ -153,7 +159,7 @@ def collect(messages: Iterable[Any]) -> Log:
             raise ValueError(f"{kind}: time went backwards at {t_s:.3f} s; one boot per log")
         times.append(t_s)
         values.append(tuple(getattr(m, f) for f in TOPICS[kind]))   # PWM stays int
-    missing = [kind for kind, (times, _) in series.items() if not times]
+    missing = [kind for kind, (times, _) in series.items() if not times and kind not in optional]
     if not modes:
         missing.append("MODE")
     if missing:

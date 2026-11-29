@@ -69,6 +69,8 @@ Things to know:
 | `tools/sitl.py` | Shared SITL flight setup: connection, arming, takeoff, field geofence, circling home. Import it for any script that flies the plane. |
 | `tools/fly_roll.py` | Automated Lua roll inside a geofence (`./aero roll`). See `baseline/README.md`. |
 | `tools/roll_dataset.py` | Varied-condition roll dataset in headless SITL (`./aero dataset`). See [Roll dataset](#roll-dataset). |
+| `tools/fly_policy.py` | Learned roll policy flown in ACRO (`./aero policy`); see `ml/README.md`. |
+| `tools/acro.py` | ACRO stick mapping: body rate target to RC PWM, from RC and `ACRO_*` parameters. |
 | `tools/log_to_csv.py` | `.BIN` to one training CSV per Lua trick (`./aero csv`); columns in `data/README.md`. |
 | `tools/plot_trick.py` | Roll and pitch through one trick CSV to a PNG (`docs/figures/roll_baseline.png`). |
 | `tools/log_io.py` | Shared local flight-log opener for replay and conversion. |

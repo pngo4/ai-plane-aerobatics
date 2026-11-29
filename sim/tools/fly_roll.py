@@ -85,6 +85,16 @@ def hold_turn_deg(bank_deg: float, airspeed_m_s: float, hold_s: float) -> float:
     return math.degrees(9.81 * math.tan(math.radians(bank_deg)) / max(airspeed_m_s, 5.0) * hold_s)
 
 
+def lined_up(plane, axis_deg: float, entry: Entry) -> bool:
+    """Ground course within 10 deg of the field axis (either way), aimed off for the entry hold.
+
+    Course, not heading: the roll is flown along the course, which a crosswind turns
+    away from the heading. The banked hold turns the plane, so aim off by that turn.
+    """
+    aim = axis_deg - hold_turn_deg(entry.bank_deg, plane.airspeed, entry.hold_s)
+    return min(angle_diff(plane.course, aim), angle_diff(plane.course, aim + 180)) < 10
+
+
 def throttle_us(throttle_pct: float) -> int:
     """RC3 PWM for a throttle percentage (RC3 1000-2000 us)."""
     return round(1000 + 10 * min(max(throttle_pct, 0.0), 100.0))
@@ -156,14 +166,7 @@ def fly_roll(plane, args, entry=Entry(), limits=None):
     plane.override(SWITCH_READY)
     plane.sleep(1.0)
 
-    # Line up on the ground course, not the heading: the script flies the roll along the
-    # course, which a crosswind turns away from the heading. Aim off by the turn the banked
-    # hold adds, so the roll itself starts along the field.
-    def lined_up():
-        aim = args.axis - hold_turn_deg(entry.bank_deg, plane.airspeed, entry.hold_s)
-        return min(angle_diff(plane.course, aim), angle_diff(plane.course, aim + 180)) < 10
-
-    if not wait_for(plane, lined_up, "course along the field", 60):
+    if not wait_for(plane, lambda: lined_up(plane, args.axis, entry), "course along the field", 60):
         return RollResult(None, False)
 
     throttle = throttle_us(plane.throttle_pct)   # keep RTL's throttle, so the speed holds
