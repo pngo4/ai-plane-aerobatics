@@ -51,7 +51,7 @@ Training: 300 Lua rolls (seed 1) + 300 recovery rolls (seed 3, `--dart-rate 20`)
 
 Medians over the rolls clean in both. The miss lost more than 10 m. One policy step takes about 0.015 ms on a desktop CPU.
 
-Robustness, same model and test conditions on a plane with mass and inertia scaled: x0.8, 58/60 clean; x1.2, 53/60 (the 7 misses lost 10-15 m; Lua flies the heavy plane 60/60). Adding 600 rolls flown on x0.8 and x1.2 airframes made it worse: 52/60 on the normal plane, 46/60 on the heavy one. The inputs don't tell the policy which airframe it is flying, so it learns an average of the expert's commands. Adapting to the airframe needs inputs that reveal it, such as recent states and commands.
+Robustness, same model and test conditions on a plane with mass and inertia scaled: x0.8, 58/60 clean; x1.2, 53/60 (the 7 misses lost 10-15 m; Lua flies the heavy plane 60/60). Adding 600 rolls flown on x0.8 and x1.2 airframes made it worse: 52/60 on the normal plane, 46/60 on the heavy one. Likely cause: the inputs don't tell the policy which airframe it is flying, so it learns an average of the expert's commands; adapting would need inputs that reveal the airframe, such as recent states and commands.
 
 ## Earlier result (Nov 29, Ali's Nov 23 dataset, estimated FT 3D mass)
 
