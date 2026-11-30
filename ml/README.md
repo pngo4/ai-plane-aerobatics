@@ -3,9 +3,12 @@
 A small MLP learns the Lua roll's commands from the roll dataset (`data/README.md`), then flies the roll itself in SITL: rate targets and throttle as RC override in ACRO, the same command the Lua script sends.
 
 ```bash
-./aero dataset                                   # training rolls (seed 1)
+./aero dataset --rolls 300                       # training rolls (seed 1)
+./aero dataset --rolls 300 --seed 3 --dart-rate 20 \
+    --out-dir data/processed/roll_dataset_dart --raw-dir data/raw/roll_dataset_dart   # recovery rolls
 ./aero dataset --seed 2 --out-dir data/processed/roll_dataset_test --raw-dir data/raw/roll_dataset_test
-./aero train                                     # -> data/models/roll_bc.npz + .json (seed, settings, data, errors)
+./aero train --train data/processed/roll_dataset data/processed/roll_dataset_dart \
+    --test data/processed/roll_dataset_test      # -> data/models/roll_bc.npz + .json (seed, settings, data, errors)
 ./aero sim --model ft3d --no-fg                  # terminal 1
 ./aero policy --rolls 3                          # terminal 2
 ./aero dataset --seed 2 --policy data/models/roll_bc.npz \
@@ -28,11 +31,27 @@ python3 ml/compare_rolls.py data/processed/roll_dataset_test data/processed/poli
 | Inputs | sin and cos of roll, pitch, body rates p q r, airspeed, altitude change since the roll start, roll turned since the start (unwrapped). Time since the start is available (`--features`) but left out: with it the policy stopped about 20 deg short of a full roll, because it timed the roll instead of watching the roll angle. |
 | Outputs | `roll_rate_cmd_lp_rad_s`, `pitch_rate_cmd_lp_rad_s`, `yaw_rate_cmd_lp_rad_s`, `throttle_cmd_lp_pct` |
 | Network | 2 x 64 tanh, about 5k parameters |
-| Step | Every ATTITUDE message, 25 Hz (requested by `fly_policy.py`) |
+| Step | Every ATTITUDE message, 25 Hz (requested by `fly_policy.py`; `--hz`, `roll_dataset.py --policy-hz`) |
 
 Heading change and entry bank (`yaw_change_rad`, `entry_roll_rad`) are available too; adding them did not change the clean count on the test conditions (43/60 both, at 8x), so they are left out.
 
-## Result (Nov 29, Ali's Nov 23 dataset, estimated FT 3D mass)
+## Recovery data (DART)
+
+Trained on clean Lua rolls only, the policy never sees how to recover from its own small errors, and the closed-loop result depended on the training seed: three seeds on the same 300 rolls flew 48, 34 and 53 of 60 validation conditions (seed 4); flying one model twice gave 48 and 49, so the spread is training, not evaluation. `./aero dataset --dart-rate 20` adds 20 deg/s RMS noise to the Lua rate targets while the labels stay the clean targets (`baseline/README.md`), so the data shows the expert recovering. With 300 such rolls added, the three seeds flew 57, 54 and 59 of 60.
+
+## Result (Nov 30, 545 g FT 3D, rudder throw 15 deg)
+
+Training: 300 Lua rolls (seed 1) + 300 recovery rolls (seed 3, `--dart-rate 20`); 3 training seeds, picked on the validation conditions (seed 4: 58, 56, 58 of 60). Over the 60 test conditions (seed 2), in real time:
+
+| | Clean | Altitude lost (median) | Duration | Exit bank |
+|---|---|---|---|---|
+| Lua | 60/60 | 5.4 m | 3.8 s | 2.6 deg |
+| Policy, 25 Hz | 59/60 | 5.8 m | 4.0 s | 4.1 deg |
+| Policy, 20 Hz (Pi target) | 59/60 | 6.0 m | 4.0 s | 4.2 deg |
+
+Medians over the rolls clean in both. The miss lost more than 10 m. One policy step takes about 0.015 ms on a desktop CPU.
+
+## Earlier result (Nov 29, Ali's Nov 23 dataset, estimated FT 3D mass)
 
 Over the 60 test conditions (seed 2), in real time: the policy flew **54 clean rolls** (Lua: 60/60); 3 lost more than 10 m and 3 hit the 15 m abort. On the 54 clean in both, medians: altitude lost 6.1 m (Lua 5.4), duration 3.9 s (3.9), exit bank 3.0 deg (2.6).
 
@@ -44,4 +63,4 @@ Evaluate in real time. At SITL `--speedup 8` the same policy scored 43/60: the p
 
 Safeguards: RTL on more than 15 m altitude loss, more than 10 s, more than roll length + 40 m straight, fence breach, telemetry stopping or Ctrl+C. If the mode leaves ACRO (pilot switch or failsafe) it releases the overrides at once and leaves the plane alone.
 
-Limitation: the FT 3D model uses estimated mass and inertia (`sim/models/ft3d/ft3d.ini`) until the built airframe is weighed.
+Limitation: the FT 3D model's inertia and aerodynamics are estimates (`sim/models/ft3d/ft3d.ini`); mass and CG are from the built airframe.

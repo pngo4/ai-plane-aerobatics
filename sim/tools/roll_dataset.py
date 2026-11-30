@@ -305,7 +305,8 @@ def current_log(raw_dir: Path) -> str:
 
 def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup: int,
                 session: int, writer: csv.DictWriter, handle: Any,
-                policy_path: Path | None = None, dart_rate_deg_s: float = 0.0) -> int:
+                policy_path: Path | None = None, dart_rate_deg_s: float = 0.0,
+                policy_hz: float = 25.0) -> int:
     """Boot SITL, take off, and fly conditions[start:] until done or MAX_BOOT_S.
 
     Each roll is appended to flights.csv as it is flown. Returns the index of the
@@ -334,7 +335,7 @@ def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup
             policy = Policy.load(policy_path)
             plane = PolicyPlane(CONNECT)
             axes = acro.read_axes(plane)
-            plane.request_rates()
+            plane.request_rates(policy_hz)
 
             def roll(plane, args, entry, limits):
                 return policy_roll(plane, args, policy, axes, entry, limits)
@@ -390,7 +391,8 @@ def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup
 
 
 def fly(raw_dir: Path, conditions: list[Conditions], speedup: int,
-        policy_path: Path | None = None, dart_rate_deg_s: float = 0.0) -> int:
+        policy_path: Path | None = None, dart_rate_deg_s: float = 0.0,
+        policy_hz: float = 25.0) -> int:
     """Fly one roll per condition over as many SITL sessions as needed; returns rolls flown."""
     flown, session = 0, 1
     with (raw_dir / "flights.csv").open("w", newline="") as handle:
@@ -400,7 +402,7 @@ def fly(raw_dir: Path, conditions: list[Conditions], speedup: int,
             while flown < len(conditions):
                 before = flown
                 flown = fly_session(raw_dir, conditions, flown, speedup, session, writer, handle,
-                                    policy_path, dart_rate_deg_s)
+                                    policy_path, dart_rate_deg_s, policy_hz)
                 if flown == before:
                     raise ValueError(f"session {session} flew no rolls; check {raw_dir}")
                 session += 1
@@ -550,7 +552,8 @@ def git(*args: str, cwd: Path = REPO) -> str:
 
 def run_info(args: argparse.Namespace) -> dict:
     ardupilot = Path(os.environ.get("ARDUPILOT_DIR", Path.home() / "ardupilot"))
-    policy = {"policy": str(args.policy), "policy_sha256": sha256(args.policy)} if args.policy else {}
+    policy = ({"policy": str(args.policy), "policy_sha256": sha256(args.policy),
+               "policy_hz": args.policy_hz} if args.policy else {})
     return {**policy, "dart_rate_deg_s": args.dart_rate, "seed": args.seed, "rolls": args.rolls, "nominal": args.nominal,
             "speedup": args.speedup, "ranges": RANGES, "nominal_conditions": asdict(NOMINAL),
             "session_params": SESSION_PARAMS, "roll_length_m": ROLL_LENGTH_M, "hold_s": HOLD_S,
@@ -581,6 +584,8 @@ def main() -> None:
                    help="replace a previous flight in --raw-dir")
     p.add_argument("--policy", type=Path,
                    help="fly each roll with this trained policy (ml/train_bc.py) instead of Lua")
+    p.add_argument("--policy-hz", type=float, default=25.0,
+                   help="policy steps per second with --policy (default 25; the Pi target is 20)")
     p.add_argument("--dart-rate", type=float, default=0.0, metavar="DEG_S",
                    help="RMS noise added to the Lua rate targets so the labels show recoveries "
                         "(DART; default 0)")
@@ -610,7 +615,7 @@ def main() -> None:
             if args.policy and not args.policy.is_file():
                 raise ValueError(f"no policy file {args.policy}")
             flown = fly(raw_dir, conditions, args.speedup, args.policy and args.policy.resolve(),
-                        args.dart_rate)
+                        args.dart_rate, args.policy_hz)
             print(f"Flew {flown} of {len(conditions)} rolls in {(time.time() - start) / 60:.1f} min")
         convert(raw_dir, out_dir)
     except (ValueError, OSError) as error:

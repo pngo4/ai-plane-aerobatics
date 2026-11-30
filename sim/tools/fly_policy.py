@@ -43,8 +43,8 @@ sys.path.insert(0, str(REPO / "ml"))
 from policy import Policy, RollState  # noqa: E402
 
 DEFAULT_POLICY = REPO / "data" / "models" / "roll_bc.npz"
-TELEMETRY_HZ = {"ATTITUDE": 25,   # SITL loop is 50 Hz; ATT is logged near 25 Hz too
-                 "VFR_HUD": 25, "GLOBAL_POSITION_INT": 25}
+POLICY_HZ = 25.0         # policy steps once per ATTITUDE; SITL loop is 50 Hz, ATT is logged near 25 Hz
+TELEMETRY = ("ATTITUDE", "VFR_HUD", "GLOBAL_POSITION_INT")
 MAX_ALT_LOSS_M = 15.0    # abort below entry minus this, as the Lua script
 MODE_CHANGE_S = 1.0      # autopilot seconds for ACRO to be confirmed
 STALE_S = 0.5            # wall seconds without ATTITUDE before aborting
@@ -95,9 +95,11 @@ class PolicyPlane(RollPlane):
         self.attitude_wall = time.time()
         self.attitude_count += 1
 
-    def request_rates(self) -> None:
-        """Ask for the policy's telemetry faster than the default 10 Hz streams."""
-        for name, hz in TELEMETRY_HZ.items():
+    def request_rates(self, hz: float = POLICY_HZ) -> None:
+        """Stream the policy's telemetry at hz (the policy steps once per ATTITUDE)."""
+        if not 1 <= hz <= 50:
+            raise ValueError(f"policy rate {hz} Hz is outside 1-50 Hz")
+        for name in TELEMETRY:
             msg_id = getattr(mavutil.mavlink, f"MAVLINK_MSG_ID_{name}")
             self.m.mav.command_long_send(self.m.target_system, self.m.target_component,
                                          mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
@@ -231,6 +233,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--rolls", type=int, default=1, help="number of rolls to fly")
     p.add_argument("--roll-length", type=float, default=ROLL_LENGTH_M,
                    help=f"straight-run limit is this + 40 m (default {ROLL_LENGTH_M:.0f})")
+    p.add_argument("--hz", type=float, default=POLICY_HZ,
+                   help=f"policy steps per second (telemetry rate, default {POLICY_HZ:g})")
     p.add_argument("--trick-time", type=float, default=10.0,
                    help="abort if the roll takes longer, s (default 10)")
     return p.parse_args()
@@ -246,7 +250,7 @@ def main() -> None:
         axes = acro.read_axes(plane)
         if not sitl.setup_field(plane, args):
             return
-        plane.request_rates()
+        plane.request_rates(args.hz)
         for i in range(args.rolls):
             print(f"Policy roll {i + 1} of {args.rolls}")
             if not policy_roll(plane, args, policy, axes).completed:

@@ -32,6 +32,7 @@ Parameters saved in `ArduPlane/eeprom.bin` (e.g. by `./aero roll`) are shared be
 ./aero dataset --overwrite           # fly again, e.g. after an ft3d.ini update
 ./aero dataset --convert-only        # CSVs again from the last flight
 ./aero dataset --rolls 300 --seed 2  # more rolls, or a different draw
+./aero dataset --dart-rate 20        # recovery rolls: noisy Lua commands, clean labels (ml/README.md)
 ```
 
 `tools/roll_dataset.py` starts its own headless FT 3D SITL (`start_sitl.sh --headless`, fresh parameters), flies the Lua axial roll once per drawn condition, then converts the logs to `data/processed/roll_dataset/` (columns: `data/README.md`). Conditions are a Latin hypercube from `--seed`; `--nominal` rolls (12 m/s, 40 m, no wind, level entry) are spread through the run as a reference.

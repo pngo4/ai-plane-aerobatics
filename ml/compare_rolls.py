@@ -49,7 +49,8 @@ def main() -> None:
     p.add_argument("a", type=Path, help="first run (e.g. Lua test set)")
     p.add_argument("b", type=Path, help="second run (e.g. policy on the same seed)")
     args = p.parse_args()
-    runs = {args.a.name: read_manifest(args.a), args.b.name: read_manifest(args.b)}
+    names = (args.a.name, args.b.name) if args.a.name != args.b.name else (str(args.a), str(args.b))
+    runs = {names[0]: read_manifest(args.a), names[1]: read_manifest(args.b)}
     (name_a, ma), (name_b, mb) = runs.items()
     common = sorted(set(ma) & set(mb))
     differ = [r for r in common if not same_conditions(ma[r], mb[r])]
