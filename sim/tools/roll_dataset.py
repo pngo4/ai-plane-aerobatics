@@ -414,8 +414,11 @@ def fly(raw_dir: Path, conditions: list[Conditions], speedup: int,
 
 # ------------------------------------------------------------------ conversion (log I/O)
 
-def read_log(path: Path, policy: bool = False) -> tuple[Log, dict, dict]:
-    """One pass over the log: log_to_csv's series, GPS/XKF2/PARM, and log_check's timestamps."""
+def read_log(path: Path, no_labels: bool = False) -> tuple[Log, dict, dict]:
+    """One pass over the log: log_to_csv's series, GPS/XKF2/PARM, and log_check's timestamps.
+
+    no_labels: the log may lack the Lua commands (AEXP), e.g. policy flights.
+    """
     from log_io import iter_log_messages
 
     extra: dict = {"GPS": ([], []), "XKF2": ([], []), "PARM": {}}
@@ -441,7 +444,7 @@ def read_log(path: Path, policy: bool = False) -> tuple[Log, dict, dict]:
                 yield m
 
     types = sorted({"MSG", "MODE", "GPS", "XKF2", "PARM", *TOPICS, *RATE_TYPES, *PRESENT_TYPES})
-    log = collect(tee(iter_log_messages(path, types)), optional=("AEXP",) if policy else ())
+    log = collect(tee(iter_log_messages(path, types)), optional=("AEXP",) if no_labels else ())
     stats = {k: type_stats(k, t) for k, t in times.items() if t}
     return log, extra, stats
 
@@ -476,7 +479,8 @@ def convert_log(log_path: Path, flights: list, out_dir: Path, policy: bool = Fal
     the manifest is written, for comparing with a Lua run (ml/compare_rolls.py).
     """
     print(f"Reading {log_path}")
-    log, extra, stats = read_log(log_path, policy)
+    # a session whose only roll was skipped (never settled) has no Lua commands either
+    log, extra, stats = read_log(log_path, policy or all(f[3] is None for f in flights))
     failures = check(stats, min_rate_hz=20.0, max_gap_s=0.2)
     if failures:
         raise ValueError(f"{log_path.name}: log check failed: " + "; ".join(failures))
