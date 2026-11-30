@@ -131,7 +131,8 @@ def sha256(path: Path) -> str:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--train", type=Path, required=True, help="training dataset folder")
+    p.add_argument("--train", type=Path, nargs="+", required=True,
+                   help="training dataset folders (e.g. a Lua run and a --dart-rate run)")
     p.add_argument("--test", type=Path, required=True, help="test dataset folder (other seed)")
     p.add_argument("--out", type=Path, default=REPO / "data" / "models" / "roll_bc.npz")
     p.add_argument("--features", nargs="+", default=list(DEFAULT_FEATURES), choices=ALL_FEATURES,
@@ -144,7 +145,7 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
 
-    rolls = load_dataset(args.train)
+    rolls = [roll for folder in args.train for roll in load_dataset(folder)]
     test = load_dataset(args.test)
     rng = np.random.default_rng(args.seed)
     order = rng.permutation(len(rolls))
@@ -171,16 +172,20 @@ def main() -> None:
     info = {
         "seed": args.seed, "hidden": args.hidden, "epochs": args.epochs, "lr": args.lr,
         "batch": args.batch, "val_frac": args.val_frac, "features": names, "outputs": OUTPUTS,
-        "train": {"folder": str(args.train), "manifest_sha256": sha256(args.train / "manifest.csv"),
+        "train": {"folders": [{"folder": str(f), "manifest_sha256": sha256(f / "manifest.csv")}
+                              for f in args.train],
                   "rolls": len(fit), "val_rolls": len(val)},
         "test": {"folder": str(args.test), "manifest_sha256": sha256(args.test / "manifest.csv"),
                  "rolls": len(test)},
         "test_rmse": {k: dict(zip(OUTPUTS, map(float, e))) for k, e in errors.items()},
     }
-    for name, folder in (("train", args.train), ("test", args.test)):
-        run = folder / "run.json"
+    for entry in info["train"]["folders"]:
+        run = Path(entry["folder"]) / "run.json"
         if run.exists():
-            info[name]["run"] = json.loads(run.read_text())
+            entry["run"] = json.loads(run.read_text())
+    run = args.test / "run.json"
+    if run.exists():
+        info["test"]["run"] = json.loads(run.read_text())
     args.out.with_suffix(".json").write_text(json.dumps(info, indent=2))
     print(f"Wrote {args.out} and {args.out.with_suffix('.json').name}")
 

@@ -305,12 +305,14 @@ def current_log(raw_dir: Path) -> str:
 
 def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup: int,
                 session: int, writer: csv.DictWriter, handle: Any,
-                policy_path: Path | None = None) -> int:
+                policy_path: Path | None = None, dart_rate_deg_s: float = 0.0) -> int:
     """Boot SITL, take off, and fly conditions[start:] until done or MAX_BOOT_S.
 
     Each roll is appended to flights.csv as it is flown. Returns the index of the
     next condition to fly. Ctrl+C sends the plane home, stops SITL and is re-raised.
     With policy_path, the learned policy (fly_policy.py) flies each roll instead of Lua.
+    dart_rate_deg_s > 0 adds noise to the Lua rate targets (AEROM_DART_RATE, see
+    baseline/README.md); the logged labels stay the clean targets.
     """
     import sitl                                          # pymavlink only needed to fly
     from fly_roll import Entry, RollPlane, fly_roll, setup_aerobatics
@@ -337,7 +339,8 @@ def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup
             def roll(plane, args, entry, limits):
                 return policy_roll(plane, args, policy, axes, entry, limits)
         setup_aerobatics(plane)
-        for name, value in {**SESSION_PARAMS, "TRIK1_ARG1": ROLL_LENGTH_M}.items():
+        for name, value in {**SESSION_PARAMS, "TRIK1_ARG1": ROLL_LENGTH_M,
+                            "AEROM_DART_RATE": dart_rate_deg_s}.items():
             plane.ensure_param(name, value)
         if not sitl.setup_field(plane, field_args(conditions[start], base)):
             sys.exit("The plane never settled into the circle over home.")
@@ -354,9 +357,17 @@ def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup
             plane.set_mode("RTL")
             args = field_args(c, base)
             if not sitl.circling_home(plane, c.alt_set_m, args.radius, seconds=WIND_SETTLE_S):
-                # e.g. a long climb back after a low abort: restart SITL and retry this roll
-                print("The plane did not get back to circling home; starting a new SITL session")
-                break
+                if i > start:
+                    # e.g. a long climb back after a low abort: restart SITL and retry this roll
+                    print("The plane did not get back to circling home; starting a new SITL session")
+                    break
+                # a fresh session can't settle in these conditions either: log it unflown
+                print("  never settled into the circle in these conditions; skipping this roll")
+                writer.writerow({"roll": i + 1, **asdict(c), "log": log, "fired_t_s": "",
+                                 "completed": 0})
+                handle.flush()
+                i += 1
+                continue
             if not sitl.wait_for(plane, lambda: abs(plane.airspeed - c.airspeed_set_m_s)
                                  < AIRSPEED_TOL_M_S, "entry airspeed", 30):
                 print(f"  airspeed {plane.airspeed:.1f} m/s, flying anyway (logged)")
@@ -379,7 +390,7 @@ def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup
 
 
 def fly(raw_dir: Path, conditions: list[Conditions], speedup: int,
-        policy_path: Path | None = None) -> int:
+        policy_path: Path | None = None, dart_rate_deg_s: float = 0.0) -> int:
     """Fly one roll per condition over as many SITL sessions as needed; returns rolls flown."""
     flown, session = 0, 1
     with (raw_dir / "flights.csv").open("w", newline="") as handle:
@@ -389,7 +400,7 @@ def fly(raw_dir: Path, conditions: list[Conditions], speedup: int,
             while flown < len(conditions):
                 before = flown
                 flown = fly_session(raw_dir, conditions, flown, speedup, session, writer, handle,
-                                    policy_path)
+                                    policy_path, dart_rate_deg_s)
                 if flown == before:
                     raise ValueError(f"session {session} flew no rolls; check {raw_dir}")
                 session += 1
@@ -540,7 +551,7 @@ def git(*args: str, cwd: Path = REPO) -> str:
 def run_info(args: argparse.Namespace) -> dict:
     ardupilot = Path(os.environ.get("ARDUPILOT_DIR", Path.home() / "ardupilot"))
     policy = {"policy": str(args.policy), "policy_sha256": sha256(args.policy)} if args.policy else {}
-    return {**policy, "seed": args.seed, "rolls": args.rolls, "nominal": args.nominal,
+    return {**policy, "dart_rate_deg_s": args.dart_rate, "seed": args.seed, "rolls": args.rolls, "nominal": args.nominal,
             "speedup": args.speedup, "ranges": RANGES, "nominal_conditions": asdict(NOMINAL),
             "session_params": SESSION_PARAMS, "roll_length_m": ROLL_LENGTH_M, "hold_s": HOLD_S,
             "created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
@@ -570,6 +581,9 @@ def main() -> None:
                    help="replace a previous flight in --raw-dir")
     p.add_argument("--policy", type=Path,
                    help="fly each roll with this trained policy (ml/train_bc.py) instead of Lua")
+    p.add_argument("--dart-rate", type=float, default=0.0, metavar="DEG_S",
+                   help="RMS noise added to the Lua rate targets so the labels show recoveries "
+                        "(DART; default 0)")
     p.add_argument("--convert-only", action="store_true",
                    help="skip flying; convert the flight already in --raw-dir")
     args = p.parse_args()
@@ -580,6 +594,10 @@ def main() -> None:
         if not args.convert_only:
             if not 1 <= args.speedup <= 20:
                 raise ValueError("--speedup must be 1-20")
+            if not 0 <= args.dart_rate <= 90:
+                raise ValueError("--dart-rate must be 0-90 deg/s")
+            if args.dart_rate and args.policy:
+                raise ValueError("--dart-rate perturbs the Lua expert; it does not apply to --policy")
             conditions = draw_conditions(args.seed, args.rolls, args.nominal)
             if raw_dir.exists() and any(raw_dir.iterdir()):
                 if not args.overwrite:
@@ -591,7 +609,8 @@ def main() -> None:
             start = time.time()
             if args.policy and not args.policy.is_file():
                 raise ValueError(f"no policy file {args.policy}")
-            flown = fly(raw_dir, conditions, args.speedup, args.policy and args.policy.resolve())
+            flown = fly(raw_dir, conditions, args.speedup, args.policy and args.policy.resolve(),
+                        args.dart_rate)
             print(f"Flew {flown} of {len(conditions)} rolls in {(time.time() - start) / 60:.1f} min")
         convert(raw_dir, out_dir)
     except (ValueError, OSError) as error:

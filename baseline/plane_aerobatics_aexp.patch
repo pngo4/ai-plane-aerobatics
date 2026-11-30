@@ -1,12 +1,50 @@
 --- a/plane_aerobatics.lua
 +++ b/plane_aerobatics.lua
-@@ -2822,6 +2822,9 @@
+@@ -141,6 +141,33 @@
+ --]]
+ AEROM_THR_BOOST = bind_add_param('THR_BOOST', 18, 50)
+ 
++-- ai-plane-aerobatics: DART data collection. Gaussian noise (Ornstein-Uhlenbeck, 0.3 s time
++-- constant) with this RMS is added to the rate targets sent; AEXP logs the clean targets, so
++-- the training labels show how the expert recovers. 0 (default) flies the script unchanged.
++AEROM_DART_RATE = bind_add_param('DART_RATE', 39, 0)
++local DART_TC_S = 0.3
++local dart_noise = {0, 0, 0}
++local dart_t = nil
++
++local function gauss()
++   return math.sqrt(-2 * math.log(1 - math.random())) * math.cos(2 * math.pi * math.random())
++end
++
++-- the noise to add now, in deg/s per body axis
++local function dart_step(now)
++   local rms = AEROM_DART_RATE:get()
++   if rms <= 0 or dart_t == nil or now - dart_t > 1 then
++      dart_noise = {0, 0, 0}
++   else
++      local a = math.exp(-(now - dart_t) / DART_TC_S)
++      for i = 1, 3 do
++         dart_noise[i] = a * dart_noise[i] + rms * math.sqrt(1 - a * a) * gauss()
++      end
++   end
++   dart_t = now
++   return dart_noise
++end
++
+ --[[
+   // @Param: AEROM_YAW_ACCEL
+   // @DisplayName: Yaw acceleration
+@@ -2821,7 +2848,12 @@
+       return false
     end
  
-    vehicle:set_target_throttle_rate_rpy(throttle, tot_ang_vel_bf_dps:x(), tot_ang_vel_bf_dps:y(), tot_ang_vel_bf_dps:z())
-+   -- ai-plane-aerobatics: log the expert's command exactly as sent (throttle %, body rates deg/s)
+-   vehicle:set_target_throttle_rate_rpy(throttle, tot_ang_vel_bf_dps:x(), tot_ang_vel_bf_dps:y(), tot_ang_vel_bf_dps:z())
++   -- ai-plane-aerobatics: log the expert's clean command (throttle %, body rates deg/s), send it plus DART noise
 +   logger.write('AEXP', 'Thr,R,P,Y', 'ffff', throttle,
 +                tot_ang_vel_bf_dps:x(), tot_ang_vel_bf_dps:y(), tot_ang_vel_bf_dps:z())
++   local noise = dart_step(now)
++   vehicle:set_target_throttle_rate_rpy(throttle, tot_ang_vel_bf_dps:x() + noise[1],
++                                        tot_ang_vel_bf_dps:y() + noise[2], tot_ang_vel_bf_dps:z() + noise[3])
     vehicle:set_rudder_offset(rudder_offset_pct, true)
  
     if now - last_named_float_t > 1.0 / NAME_FLOAT_RATE then

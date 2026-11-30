@@ -18,7 +18,7 @@ ArduPlane's `plane_aerobatics.lua` is the non-AI baseline. Maneuver IDs: `librar
 
 It aborts to RTL if the trick doesn't start within 1.5 s or the plane runs too far straight, and stops flying further rolls. Ctrl+C also sends it home. Times are autopilot time, so it works with SITL `--speedup`. `./aero dataset` uses the same roll with a banked or pitched FBWA entry (`sim/README.md`).
 
-`baseline/plane_aerobatics_aexp.patch` (applied by `./aero setup`) adds one log line to the script: `AEXP`, the throttle and rate targets it commands, logged at 40 Hz. These are the training labels (`data/README.md`). ArduPlane clamps those rates to `ACRO_ROLL_RATE`, `ACRO_PITCH_RATE`, `ACRO_YAW_RATE`; `sim/params/ft3d.parm` sets them above what the roll asks for.
+`baseline/plane_aerobatics_aexp.patch` (applied by `./aero setup`) adds one log line to the script: `AEXP`, the throttle and rate targets it commands, logged at 40 Hz. These are the training labels (`data/README.md`). It also adds `AEROM_DART_RATE` (deg/s, default 0): Gaussian noise with this RMS (0.3 s correlation time) is added to the rate targets sent, while `AEXP` keeps logging the clean targets. The plane drifts off the ideal path and the labels record how the expert recovers, which the cloned policy needs (DART, Laskey et al. 2017). Set by `./aero dataset --dart-rate`. ArduPlane clamps those rates to `ACRO_ROLL_RATE`, `ACRO_PITCH_RATE`, `ACRO_YAW_RATE`; `sim/params/ft3d.parm` sets them above what the roll asks for.
 
 | Option | Default | Meaning |
 |---|---|---|
