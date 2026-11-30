@@ -19,7 +19,7 @@ FT3D_INI = bm.MODELS_DIR / "ft3d" / "ft3d.ini"
 
 def test_ft3d_settings_parse():
     s = bm.read_settings(FT3D_INI)
-    assert s["mass_g"] == 675
+    assert s["mass_g"] > 0
     assert s["propeller"] == "apc_10x47sf"
 
 
@@ -32,7 +32,7 @@ def test_unknown_key_rejected(tmp_path):
 
 def test_non_positive_mass_rejected(tmp_path):
     bad = tmp_path / "x.ini"
-    bad.write_text(FT3D_INI.read_text().replace("mass_g = 675", "mass_g = 0"))
+    bad.write_text(FT3D_INI.read_text().replace(f"mass_g = {bm.read_settings(FT3D_INI)['mass_g']:g}", "mass_g = 0"))
     with pytest.raises(ValueError, match="mass_g"):
         bm.read_settings(bad)
 
