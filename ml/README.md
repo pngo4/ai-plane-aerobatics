@@ -51,6 +51,8 @@ Training: 300 Lua rolls (seed 1) + 300 recovery rolls (seed 3, `--dart-rate 20`)
 
 Medians over the rolls clean in both. The miss lost more than 10 m. One policy step takes about 0.015 ms on a desktop CPU.
 
+Robustness, same model and test conditions on a plane with mass and inertia scaled: x0.8, 58/60 clean; x1.2, 53/60 (the 7 misses lost 10-15 m; Lua flies the heavy plane 60/60). Training on randomized airframes is the next step.
+
 ## Earlier result (Nov 29, Ali's Nov 23 dataset, estimated FT 3D mass)
 
 Over the 60 test conditions (seed 2), in real time: the policy flew **54 clean rolls** (Lua: 60/60); 3 lost more than 10 m and 3 hit the 15 m abort. On the 54 clean in both, medians: altitude lost 6.1 m (Lua 5.4), duration 3.9 s (3.9), exit bank 3.0 deg (2.6).
