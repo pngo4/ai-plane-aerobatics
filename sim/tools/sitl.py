@@ -256,7 +256,7 @@ def distance_m(a: tuple[float, float], b: tuple[float, float]) -> float:
 
 
 def offset(origin: tuple[float, float], north_m: float, east_m: float) -> tuple[float, float]:
-    """(lat, lon) of a point north/east metres from origin (flat earth)."""
+    """(lat, lon) of a point north/east meters from origin (flat earth)."""
     lat = origin[0] + math.degrees(north_m / 6371000.0)
     lon = origin[1] + math.degrees(east_m / (6371000.0 * math.cos(math.radians(origin[0]))))
     return lat, lon

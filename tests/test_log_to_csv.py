@@ -77,7 +77,7 @@ def test_mode_span_covers_repeated_records_of_one_mode():
         mode_span(modes, -1)
 
 
-def test_windows_pad_then_clip_to_mode_and_neighbours():
+def test_windows_pad_then_clip_to_mode_and_neighbors():
     tricks = [Trick("Roll", 10, 11, "finished"), Trick("Roll", 12, 13, "aborted"),
               Trick("Loop", 20, 22, "finished")]
     modes = [(0, 11), (8.5, 5), (25, 11)]

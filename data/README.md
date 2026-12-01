@@ -1,6 +1,6 @@
 # Training data
 
-`./aero csv [log]` writes one CSV per finished Lua trick to `data/processed/<log name>/` (gitignored), e.g. `axial_roll_01.csv`. One row per `ATT` sample, from `--pad-s` (default 2 s) before the Lua `Trick N started (Name)` message to `--pad-s` after `Finishing Name!`, so the entry and complete recovery are included. Padding stops at a flight-mode change or a neighbouring trick. Other messages are the latest sample at or before each row.
+`./aero csv [log]` writes one CSV per finished Lua trick to `data/processed/<log name>/` (gitignored), e.g. `axial_roll_01.csv`. One row per `ATT` sample, from `--pad-s` (default 2 s) before the Lua `Trick N started (Name)` message to `--pad-s` after `Finishing Name!`, so the entry and complete recovery are included. Padding stops at a flight-mode change or a neighboring trick. Other messages are the latest sample at or before each row.
 
 | Column | Unit | Source message |
 |---|---|---|

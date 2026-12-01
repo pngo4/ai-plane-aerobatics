@@ -290,7 +290,7 @@ def main():
 
         print("Done, plane is circling home in RTL")
     except KeyboardInterrupt:
-        print("\nStopping: cancelling trick and sending the plane home")
+        print("\nStopping: canceling trick and sending the plane home")
         plane.override(SWITCH_CANCEL)
         plane.m.set_mode("RTL")
     finally:

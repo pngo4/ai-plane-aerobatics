@@ -60,7 +60,7 @@ def roll_rows(path: Path) -> tuple[np.ndarray, np.ndarray]:
                   math.remainder(float(r["yaw_rad"]) - yaw0, math.tau), roll0])
         y.append([float(r[k]) for k in OUTPUTS])
     if not x:
-        raise ValueError(f"{path}: no labelled rows")
+        raise ValueError(f"{path}: no labeled rows")
     return np.array(x), np.array(y)
 
 

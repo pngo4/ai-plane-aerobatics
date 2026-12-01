@@ -122,7 +122,7 @@ def drag_table(cl_alpha: float, alpha_stall_deg: float, cd0: float, oswald: floa
 
 
 def pitch_poststall_table(alpha_stall_deg: float) -> list[tuple[float, float]]:
-    """Extra nose-down Cm past the stall from the tail and the aft-moving wing centre of pressure."""
+    """Extra nose-down Cm past the stall from the tail and the aft-moving wing center of pressure."""
     pts = [(math.radians(alpha_stall_deg + 2), 0.0), (math.radians(30), -0.25),
            (math.radians(45), -0.40), (math.radians(90), -0.55),
            (math.radians(135), -0.35), (math.pi, 0.0)]

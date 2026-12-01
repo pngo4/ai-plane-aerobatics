@@ -25,7 +25,7 @@ def test_pwm_inverts_acro_mapping(expo, reversed_, rate):
     assert rate_from_pwm(a, a.pwm(rate)) == pytest.approx(rate, abs=2.0)
 
 
-def test_pwm_clamps_to_acro_rate_and_centres_at_zero():
+def test_pwm_clamps_to_acro_rate_and_centers_at_zero():
     a = Axis(1, 1000, 1500, 2000, 20, False, 360.0, 0.0)
     assert a.pwm(1000.0) == 2000
     assert a.pwm(-1000.0) == 1000

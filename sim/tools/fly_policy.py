@@ -141,7 +141,7 @@ def policy_roll(plane: PolicyPlane, args: argparse.Namespace, policy: Policy,
     entry_yaw, entry_roll = plane.yaw_rad, math.radians(plane.roll)
     min_alt, max_dist = entry_alt, plane.dist_home
     max_run = args.roll_length + 40
-    # Centre the sticks before ACRO: held entry sticks would be read as rate commands
+    # Center the sticks before ACRO: held entry sticks would be read as rate commands
     # (e.g. a 15 deg FBWA bank is 75 deg/s of roll in ACRO) until the policy's first step.
     # Don't wait for the mode change: the policy steps from now on, as the Lua script does.
     plane.override_channels({1: STICK_CENTER, 2: STICK_CENTER, 4: STICK_CENTER,
@@ -198,7 +198,7 @@ def policy_roll(plane: PolicyPlane, args: argparse.Namespace, policy: Policy,
         print(f"  Policy stopped: {reason}. Overrides released.")
         return RollResult(t0, False)
     if completed:
-        plane.set_mode("FBWA")           # sticks centred: FBWA levels the wings
+        plane.set_mode("FBWA")           # sticks centered: FBWA levels the wings
         level_since = None
         end = plane.now() + 5
         while plane.time_boot_s < end:

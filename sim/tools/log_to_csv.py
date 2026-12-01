@@ -4,7 +4,7 @@
 A trick runs from the Lua script's "Trick N started (Name)" message to its
 "Finishing Name!" message (trick column 1). Each CSV adds up to --pad-s of
 flight before and after (trick column 0), so the entry and the complete
-recovery are included. Padding stops at a flight-mode change or a neighbouring
+recovery are included. Padding stops at a flight-mode change or a neighboring
 trick. Aborted or unfinished tricks (including the script's own "... aborting"
 messages, which it follows with "Finishing"), and tricks with a sample gap over
 0.25 s, are skipped. Each row is one ATT sample with the latest IMU, ARSP, POS,
@@ -114,7 +114,7 @@ def mode_span(modes: list[tuple[float, int]], t_s: float) -> tuple[float, float]
 
 def windows(tricks: list[Trick], modes: list[tuple[float, int]],
             pad_s: float) -> list[tuple[float, float]]:
-    """Padded [start, end) per trick, clipped to its flight mode and its neighbours."""
+    """Padded [start, end) per trick, clipped to its flight mode and its neighbors."""
     if not math.isfinite(pad_s) or pad_s < 0:
         raise ValueError("pad-s must be a finite number >= 0")
     spans = []

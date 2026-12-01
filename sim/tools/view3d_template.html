@@ -78,7 +78,7 @@ const F = window.FLIGHT;
 const N = F.t.length;
 const D2R = Math.PI / 180;
 
-// ---------- coordinates: log is east/north/up metres; three.js is x=east, y=up, z=-north
+// ---------- coordinates: log is east/north/up meters; three.js is x=east, y=up, z=-north
 const P = (i) => new THREE.Vector3(F.e[i], F.u[i], -F.n[i]);
 
 function attitudeBasis(roll, pitch, yaw) {
@@ -104,7 +104,7 @@ const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 5000);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x557744, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(100, 200, 50); scene.add(sun);
 
-// ground: grass plus a 10 m grid, centred on the flight
+// ground: grass plus a 10 m grid, centered on the flight
 let minE = Infinity, maxE = -Infinity, minN = Infinity, maxN = -Infinity, maxU = 1;
 for (let i = 0; i < N; i++) {
   minE = Math.min(minE, F.e[i]); maxE = Math.max(maxE, F.e[i]);
