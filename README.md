@@ -28,6 +28,7 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 | [docs/setup-windows.md](docs/setup-windows.md) | WSL2, Mission Planner, FlightGear |
 | [docs/setup-macos.md](docs/setup-macos.md) | macOS differences, QGroundControl |
 | [docs/3d-viewing.md](docs/3d-viewing.md) | FlightGear live view, browser replay |
+| [docs/setup-pi.md](docs/setup-pi.md) | Raspberry Pi: policy timing against SITL over Wi-Fi |
 | [baseline/README.md](baseline/README.md) | Lua maneuvers: params, `aero roll` options, manual flying |
 | [sim/README.md](sim/README.md) | Start locations, airframe models, sim tools |
 | [data/README.md](data/README.md) | Training CSV columns, units and source messages |

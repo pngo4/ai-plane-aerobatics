@@ -85,6 +85,8 @@ class PolicyPlane(RollPlane):
         self.yaw_rad = 0.0
         self.attitude_wall = 0.0
         self.attitude_count = 0
+        self.step_start_s: list[float] = []   # perf_counter at each policy step
+        self.step_compute_s: list[float] = [] # state -> override sent, per step
         super().__init__(url)
 
     def on_attitude(self) -> None:
@@ -113,6 +115,25 @@ class PolicyPlane(RollPlane):
     def override_channels(self, channels: dict[int, int]) -> None:
         """sitl.Plane.override (RollPlane.override is for the trick switch)."""
         sitl.Plane.override(self, channels)
+
+
+def percentile(values: list[float], q: float) -> float:
+    """q-th percentile (0-100) by the nearest rank."""
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, max(0, math.ceil(q / 100 * len(ordered)) - 1))]
+
+
+def timing_summary(start_s: list[float], compute_s: list[float]) -> str:
+    """Policy step rate and time per step (state in, override out), for the onboard timing check."""
+    if len(start_s) < 2:
+        return "Policy timing: fewer than 2 steps"
+    # steps more than 1 s apart belong to different rolls
+    gaps = [b - a for a, b in zip(start_s, start_s[1:]) if b - a < 1.0]
+    ms = [c * 1e3 for c in compute_s]
+    return (f"Policy timing over {len(ms)} steps: {1 / (sum(gaps) / len(gaps)):.1f} Hz mean, "
+            f"step interval p99 {percentile(gaps, 99) * 1e3:.0f} ms; "
+            f"time per step median {percentile(ms, 50):.2f} ms, p99 {percentile(ms, 99):.2f} ms, "
+            f"max {max(ms):.2f} ms, {sum(m < 50 for m in ms) / len(ms):.1%} under 50 ms")
 
 
 def policy_roll(plane: PolicyPlane, args: argparse.Namespace, policy: Policy,
@@ -185,11 +206,14 @@ def policy_roll(plane: PolicyPlane, args: argparse.Namespace, policy: Policy,
         if plane.attitude_count == seen:
             continue                     # act once per new ATTITUDE
         seen = plane.attitude_count
+        step_start = time.perf_counter()
         state = RollState(math.radians(plane.roll), math.radians(plane.pitch), *plane.rates,
                           plane.airspeed, plane.rel_alt - entry_alt, t_s, turned,
                           math.remainder(plane.yaw_rad - entry_yaw, math.tau), entry_roll)
         roll_r, pitch_r, yaw_r, thr = policy.act(state)
         plane.send(command((roll_r, pitch_r, yaw_r), thr, axes), axes)
+        plane.step_start_s.append(step_start)
+        plane.step_compute_s.append(time.perf_counter() - step_start)
 
     duration = plane.time_boot_s - t0
     mark(plane, FINISH_TEXT if completed else ABORT_TEXT)
@@ -263,6 +287,7 @@ def main() -> None:
         plane.m.set_mode("RTL")
     finally:
         plane.release()
+        print(timing_summary(plane.step_start_s, plane.step_compute_s))
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ python3 ml/compare_rolls.py data/processed/roll_dataset_test data/processed/poli
 | Inputs | sin and cos of roll, pitch, body rates p q r, airspeed, altitude change since the roll start, roll turned since the start (unwrapped). Time since the start is available (`--features`) but left out: with it the policy stopped about 20 deg short of a full roll, because it timed the roll instead of watching the roll angle. |
 | Outputs | `roll_rate_cmd_lp_rad_s`, `pitch_rate_cmd_lp_rad_s`, `yaw_rate_cmd_lp_rad_s`, `throttle_cmd_lp_pct` |
 | Network | 2 x 64 tanh, about 5k parameters |
-| Step | Every ATTITUDE message, 25 Hz (requested by `fly_policy.py`; `--hz`, `roll_dataset.py --policy-hz`) |
+| Step | Every ATTITUDE message, 25 Hz (requested by `fly_policy.py`; `--hz`, `roll_dataset.py --policy-hz`). `fly_policy.py` prints the step rate and time per step on exit ([docs/setup-pi.md](../docs/setup-pi.md)) |
 
 Heading change and entry bank (`yaw_change_rad`, `entry_roll_rad`) are available too; adding them did not change the clean count on the test conditions (43/60 both, at 8x), so they are left out.
 
