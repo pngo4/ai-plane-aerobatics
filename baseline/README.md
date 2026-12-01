@@ -26,7 +26,7 @@ It aborts to RTL if the trick doesn't start within 1.5 s or the plane runs too f
 | `--alt` | 40 | Entry altitude AGL (m) |
 | `--speed` | 12 | Cruise airspeed (m/s) |
 | `--radius` | 25 | RTL circle radius (m) |
-| `--roll-length` | 50 | Distance per roll, `TRIK1_ARG1` (m). Sets the roll rate: 50 m keeps it under `ACRO_ROLL_RATE` 360 up to 20 m/s groundspeed |
+| `--roll-length` | 25 | Distance per roll, `TRIK1_ARG1` (m). Sets the roll rate: 25 m keeps it under `ACRO_ROLL_RATE` 540 up to 20 m/s groundspeed |
 | `--axis` | 120 | Field long-axis heading (deg) |
 | `--fence-length`, `--fence-width` | 300, 160 | Fence size (m), centered on home |
 | `--fence-shift` | 0 | Fence offset along `--axis` (m) |

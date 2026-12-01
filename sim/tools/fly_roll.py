@@ -16,7 +16,7 @@ clock, so it also works with SITL's --speedup.
 
     python3 sim/tools/fly_roll.py                 # one roll
     python3 sim/tools/fly_roll.py --rolls 3       # three rolls
-    python3 sim/tools/fly_roll.py --alt 40 --radius 25 --speed 12 --roll-length 50
+    python3 sim/tools/fly_roll.py --alt 40 --radius 25 --speed 12 --roll-length 25
     python3 sim/tools/fly_roll.py --fence-length 300 --fence-width 160 --fence-shift 20
 
 Ctrl+C at any time releases the trick switch and sends the plane home (RTL).
@@ -37,7 +37,7 @@ SWITCH_CANCEL = 1000
 SWITCH_READY = 1500
 SWITCH_GO = 2000
 STICK_CENTER = 1500
-ROLL_LENGTH_M = 50.0       # TRIK1_ARG1: long enough that the roll stays under ACRO_ROLL_RATE 360
+ROLL_LENGTH_M = 25.0       # TRIK1_ARG1: roll in about 2 s; long enough to stay under ACRO_ROLL_RATE 540
 
 
 @dataclass(frozen=True)

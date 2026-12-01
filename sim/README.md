@@ -46,7 +46,7 @@ Parameters saved in `ArduPlane/eeprom.bin` (e.g. by `./aero roll`) are shared be
 | Servo speed | `SIM_SERVO_SPEED` | 0.08-0.16 s/60 deg |
 | Entry bank, pitch | FBWA stick override, held 1.5 s | -20 to +20 deg, -5 to +10 deg |
 
-Fixed: roll length (`TRIK1_ARG1` 50 m, so the roll stays under `ACRO_ROLL_RATE` 360), the script's gains, `SIM_WIND_T 1` (full wind at every height), `AEROM_KE_RUDD 0` (the script commands only rates and throttle, like the policy).
+Fixed: roll length (`TRIK1_ARG1` 25 m, so the roll stays under `ACRO_ROLL_RATE` 540), the script's gains, `SIM_WIND_T 1` (full wind at every height), `AEROM_KE_RUDD 0` (the script commands only rates and throttle, like the policy).
 
 A roll is kept when the script started and finished without an abort, no fence breach, the logged parameters match the conditions, no rate target above `ACRO_*_RATE`, one full turn, at most 10 m lost, exit bank within 20 deg and no data gap. `manifest.csv` `status` names the first check a rejected roll fails.
 
@@ -71,6 +71,7 @@ Things to know:
 | `tools/fly_roll.py` | Automated Lua roll inside a geofence (`./aero roll`). See `baseline/README.md`. |
 | `tools/roll_dataset.py` | Varied-condition roll dataset in headless SITL (`./aero dataset`). See [Roll dataset](#roll-dataset). |
 | `tools/fly_policy.py` | Learned roll policy flown in ACRO (`./aero policy`); see `ml/README.md`. |
+| `tools/takeover_test.py` | Pilot takeover trials: override switch and killed policy process, timed from the log. See `ml/README.md`. |
 | `tools/acro.py` | ACRO stick mapping: body rate target to RC PWM, from RC and `ACRO_*` parameters. |
 | `tools/log_to_csv.py` | `.BIN` to one training CSV per Lua trick (`./aero csv`); columns in `data/README.md`. |
 | `tools/plot_trick.py` | Roll and pitch through one trick CSV to a PNG (`docs/figures/roll_baseline.png`). |

@@ -285,11 +285,12 @@ def stop_sitl(proc: subprocess.Popen) -> None:
         proc.wait()
 
 
-def field_args(c: Conditions, base: argparse.Namespace) -> argparse.Namespace:
+def field_args(c: Conditions, base: argparse.Namespace,
+               roll_length_m: float = ROLL_LENGTH_M) -> argparse.Namespace:
     """fly_roll/sitl field options for one roll's conditions."""
     return argparse.Namespace(**{**vars(base), "alt": c.alt_set_m, "speed": c.airspeed_set_m_s,
                                  "radius": rtl_radius_m(c.airspeed_set_m_s),
-                                 "roll_length": ROLL_LENGTH_M, "trick_time": 15.0})
+                                 "roll_length": roll_length_m, "trick_time": 15.0})
 
 
 def current_log(raw_dir: Path) -> str:
@@ -306,7 +307,7 @@ def current_log(raw_dir: Path) -> str:
 def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup: int,
                 session: int, writer: csv.DictWriter, handle: Any,
                 policy_path: Path | None = None, dart_rate_deg_s: float = 0.0,
-                policy_hz: float = 25.0) -> int:
+                policy_hz: float = 25.0, roll_length_m: float = ROLL_LENGTH_M) -> int:
     """Boot SITL, take off, and fly conditions[start:] until done or MAX_BOOT_S.
 
     Each roll is appended to flights.csv as it is flown. Returns the index of the
@@ -336,14 +337,15 @@ def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup
             plane = PolicyPlane(CONNECT)
             axes = acro.read_axes(plane)
             plane.request_rates(policy_hz)
+            plane.find_override_switch()
 
             def roll(plane, args, entry, limits):
                 return policy_roll(plane, args, policy, axes, entry, limits)
         setup_aerobatics(plane)
-        for name, value in {**SESSION_PARAMS, "TRIK1_ARG1": ROLL_LENGTH_M,
+        for name, value in {**SESSION_PARAMS, "TRIK1_ARG1": roll_length_m,
                             "AEROM_DART_RATE": dart_rate_deg_s}.items():
             plane.ensure_param(name, value)
-        if not sitl.setup_field(plane, field_args(conditions[start], base)):
+        if not sitl.setup_field(plane, field_args(conditions[start], base, roll_length_m)):
             sys.exit("The plane never settled into the circle over home.")
         log = current_log(raw_dir)
         limits = plane.stick_limits()
@@ -356,7 +358,7 @@ def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup
             # RTL reads RTL_ALTITUDE and the radius only when it starts
             plane.set_mode("LOITER")
             plane.set_mode("RTL")
-            args = field_args(c, base)
+            args = field_args(c, base, roll_length_m)
             if not sitl.circling_home(plane, c.alt_set_m, args.radius, seconds=WIND_SETTLE_S):
                 if i > start:
                     # e.g. a long climb back after a low abort: restart SITL and retry this roll
@@ -392,7 +394,7 @@ def fly_session(raw_dir: Path, conditions: list[Conditions], start: int, speedup
 
 def fly(raw_dir: Path, conditions: list[Conditions], speedup: int,
         policy_path: Path | None = None, dart_rate_deg_s: float = 0.0,
-        policy_hz: float = 25.0) -> int:
+        policy_hz: float = 25.0, roll_length_m: float = ROLL_LENGTH_M) -> int:
     """Fly one roll per condition over as many SITL sessions as needed; returns rolls flown."""
     flown, session = 0, 1
     with (raw_dir / "flights.csv").open("w", newline="") as handle:
@@ -402,7 +404,7 @@ def fly(raw_dir: Path, conditions: list[Conditions], speedup: int,
             while flown < len(conditions):
                 before = flown
                 flown = fly_session(raw_dir, conditions, flown, speedup, session, writer, handle,
-                                    policy_path, dart_rate_deg_s, policy_hz)
+                                    policy_path, dart_rate_deg_s, policy_hz, roll_length_m)
                 if flown == before:
                     raise ValueError(f"session {session} flew no rolls; check {raw_dir}")
                 session += 1
@@ -560,7 +562,7 @@ def run_info(args: argparse.Namespace) -> dict:
                "policy_hz": args.policy_hz} if args.policy else {})
     return {**policy, "dart_rate_deg_s": args.dart_rate, "seed": args.seed, "rolls": args.rolls, "nominal": args.nominal,
             "speedup": args.speedup, "ranges": RANGES, "nominal_conditions": asdict(NOMINAL),
-            "session_params": SESSION_PARAMS, "roll_length_m": ROLL_LENGTH_M, "hold_s": HOLD_S,
+            "session_params": SESSION_PARAMS, "roll_length_m": args.roll_length, "hold_s": HOLD_S,
             "created_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
             "git_commit": git("rev-parse", "HEAD"),
             "git_dirty": bool(git("status", "--porcelain")),
@@ -593,6 +595,9 @@ def main() -> None:
     p.add_argument("--dart-rate", type=float, default=0.0, metavar="DEG_S",
                    help="RMS noise added to the Lua rate targets so the labels show recoveries "
                         "(DART; default 0)")
+    p.add_argument("--roll-length", type=float, default=ROLL_LENGTH_M, metavar="M",
+                   help=f"distance the Lua roll is flown over, m; shorter rolls faster "
+                        f"(TRIK1_ARG1, default {ROLL_LENGTH_M:.0f})")
     p.add_argument("--convert-only", action="store_true",
                    help="skip flying; convert the flight already in --raw-dir")
     args = p.parse_args()
@@ -605,6 +610,8 @@ def main() -> None:
                 raise ValueError("--speedup must be 1-20")
             if not 0 <= args.dart_rate <= 90:
                 raise ValueError("--dart-rate must be 0-90 deg/s")
+            if not 10 <= args.roll_length <= 100:
+                raise ValueError("--roll-length must be 10-100 m")
             if args.dart_rate and args.policy:
                 raise ValueError("--dart-rate perturbs the Lua expert; it does not apply to --policy")
             conditions = draw_conditions(args.seed, args.rolls, args.nominal)
@@ -619,7 +626,7 @@ def main() -> None:
             if args.policy and not args.policy.is_file():
                 raise ValueError(f"no policy file {args.policy}")
             flown = fly(raw_dir, conditions, args.speedup, args.policy and args.policy.resolve(),
-                        args.dart_rate, args.policy_hz)
+                        args.dart_rate, args.policy_hz, args.roll_length)
             print(f"Flew {flown} of {len(conditions)} rolls in {(time.time() - start) / 60:.1f} min")
         convert(raw_dir, out_dir)
     except (ValueError, OSError) as error:
