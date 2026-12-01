@@ -9,8 +9,9 @@ FBWA levels the wings and RTL brings the plane home.
 
 Aborts to RTL if the roll loses more than 15 m (as the Lua script), runs past --trick-time,
 flies more than the roll length + 40 m straight, breaches the fence, telemetry
-stops, or Ctrl+C. If the mode leaves ACRO (pilot or failsafe), it stops sending
-overrides at once and leaves the plane to the pilot.
+stops, or Ctrl+C. If the mode leaves ACRO (pilot or failsafe) or the pilot's override
+switch (RCn_OPTION 46) goes low, it stops sending overrides at once and leaves the
+plane to the pilot.
 
 Run SITL in real time (no --speedup): the policy runs here, outside the autopilot, so
 at 8x every millisecond of Python is 8 ms of flight, and the commands arrive late
@@ -44,7 +45,9 @@ from policy import Policy, RollState  # noqa: E402
 
 DEFAULT_POLICY = REPO / "data" / "models" / "roll_bc.npz"
 POLICY_HZ = 25.0         # policy steps once per ATTITUDE; SITL loop is 50 Hz, ATT is logged near 25 Hz
-TELEMETRY = ("ATTITUDE", "VFR_HUD", "GLOBAL_POSITION_INT")
+TELEMETRY = ("ATTITUDE", "VFR_HUD", "GLOBAL_POSITION_INT", "RC_CHANNELS")
+OVERRIDE_ENABLE = 46     # RCn_OPTION: the pilot's switch that allows (high) or blocks (low) RC override
+SWITCH_LOW_US = 1300     # at or below: switch low
 MAX_ALT_LOSS_M = 15.0    # abort below entry minus this, as the Lua script
 MODE_CHANGE_S = 1.0      # autopilot seconds for ACRO to be confirmed
 STALE_S = 0.5            # wall seconds without ATTITUDE before aborting
@@ -87,6 +90,7 @@ class PolicyPlane(RollPlane):
         self.attitude_count = 0
         self.step_start_s: list[float] = []   # perf_counter at each policy step
         self.step_compute_s: list[float] = [] # state -> override sent, per step
+        self.override_switch: int | None = None   # channel with RCn_OPTION 46, if any
         super().__init__(url)
 
     def on_attitude(self) -> None:
@@ -106,6 +110,18 @@ class PolicyPlane(RollPlane):
             self.m.mav.command_long_send(self.m.target_system, self.m.target_component,
                                          mavutil.mavlink.MAV_CMD_SET_MESSAGE_INTERVAL,
                                          0, msg_id, 1e6 / hz, 0, 0, 0, 0, 0)
+
+    def find_override_switch(self) -> None:
+        """Remember the channel of the pilot's RC-override switch (RCn_OPTION 46), if set up."""
+        for n in range(1, 17):
+            if self.get_param(f"RC{n}_OPTION") == OVERRIDE_ENABLE:
+                self.override_switch = n
+                return
+
+    def pilot_blocks_override(self) -> bool:
+        """True when the pilot's override switch is low: the autopilot ignores our overrides."""
+        n = self.override_switch
+        return n is not None and len(self.rc_us) >= n and 0 < self.rc_us[n - 1] <= SWITCH_LOW_US
 
     def send(self, cmd: PolicyCommand, axes) -> None:
         """Override roll, pitch, yaw and throttle."""
@@ -149,6 +165,9 @@ def policy_roll(plane: PolicyPlane, args: argparse.Namespace, policy: Policy,
 
     if not wait_for(plane, lambda: lined_up(plane, args.axis, entry), "course along the field", 60):
         return RollResult(None, False)
+    if plane.pilot_blocks_override():
+        print("  The pilot's override switch is off: not flying the roll")
+        return RollResult(None, False)
 
     throttle = throttle_us(plane.throttle_pct)
     plane.set_mode("FBWA")
@@ -180,6 +199,9 @@ def policy_roll(plane: PolicyPlane, args: argparse.Namespace, policy: Policy,
             in_acro = True
         elif in_acro or plane.time_boot_s - t0 > MODE_CHANGE_S:
             reason, pilot = f"mode is {plane.m.flightmode}, not ACRO", True
+            break
+        if plane.pilot_blocks_override():
+            reason, pilot = "pilot's override switch is off", True
             break
         if time.time() - plane.attitude_wall > STALE_S:
             reason = "attitude telemetry stopped"
@@ -275,6 +297,7 @@ def main() -> None:
         if not sitl.setup_field(plane, args):
             return
         plane.request_rates(args.hz)
+        plane.find_override_switch()
         for i in range(args.rolls):
             print(f"Policy roll {i + 1} of {args.rolls}")
             if not policy_roll(plane, args, policy, axes).completed:

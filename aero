@@ -136,6 +136,9 @@ cmd_setup() {
         else "$VENV/bin/pip" install -q torch --index-url https://download.pytorch.org/whl/cpu; fi
     fi
     "$VENV/bin/pip" install -q -r "$REPO/requirements.txt"
+    # ArduPilot's own build modules, so sim_vehicle.py can rebuild SITL with this venv active
+    # (dronecan still imports pkg_resources, removed in setuptools 70)
+    "$VENV/bin/pip" install -q "empy==3.3.4" pexpect future "setuptools<70" dronecan
     ok "packages installed"
 
     say "Done"

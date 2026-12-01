@@ -64,6 +64,7 @@ class Plane:
         self.prearm_ok = False
         self.fence_breached = False
         self.pos = None
+        self.rc_us: list[int] = []   # RC inputs from the receiver (RC_CHANNELS), channel 1 first
 
     def wait_vehicle(self) -> None:
         """Wait for the autopilot's heartbeat (not another ground station's)."""
@@ -112,6 +113,8 @@ class Plane:
             elif t == "SYS_STATUS":
                 self.prearm_ok = bool(msg.onboard_control_sensors_health
                                       & mavutil.mavlink.MAV_SYS_STATUS_PREARM_CHECK)
+            elif t == "RC_CHANNELS":
+                self.rc_us = [getattr(msg, f"chan{i}_raw") for i in range(1, msg.chancount + 1)]
             elif t == "STATUSTEXT":
                 print(f"  [plane] {msg.text}")
                 self.on_statustext(msg.text.lower())
@@ -125,13 +128,18 @@ class Plane:
             self.fence_breached = True
 
     def get_param(self, name: str, timeout: float = 3) -> float | None:
-        """Read one parameter; None if the autopilot doesn't have it."""
-        self.m.param_fetch_one(name)
+        """Read one parameter; None if the autopilot doesn't have it.
+
+        The request is repeated every second: an autopilot still booting may drop it.
+        """
         end = time.time() + timeout
         while time.time() < end:
-            msg = self.m.recv_match(type="PARAM_VALUE", blocking=True, timeout=0.5)
-            if msg is not None and msg.param_id == name:
-                return msg.param_value
+            self.m.param_fetch_one(name)
+            resend = min(end, time.time() + 1.0)
+            while time.time() < resend:
+                msg = self.m.recv_match(type="PARAM_VALUE", blocking=True, timeout=0.5)
+                if msg is not None and msg.param_id == name:
+                    return msg.param_value
         return None
 
     def set_param(self, name: str, value: float) -> None:

@@ -63,6 +63,6 @@ Evaluate in real time. At SITL `--speedup 8` the same policy scored 43/60: the p
 
 `fly_policy.py` flies the same entry as `fly_roll.py` (line up with the field, FBWA hold), switches to ACRO and hands back to FBWA once the plane has turned 330 deg and is within 15 deg of level; FBWA levels the wings, then RTL. It logs `Trick 1 started (Policy Roll)` and `Finishing Policy Roll!` like the Lua script, so `./aero csv` and `roll_dataset.py` score policy rolls the same way.
 
-Safeguards: RTL on more than 15 m altitude loss, more than 10 s, more than roll length + 40 m straight, fence breach, telemetry stopping or Ctrl+C. If the mode leaves ACRO (pilot switch or failsafe) it releases the overrides at once and leaves the plane alone.
+Safeguards: RTL on more than 15 m altitude loss, more than 10 s, more than roll length + 40 m straight, fence breach, telemetry stopping or Ctrl+C. If the mode leaves ACRO (pilot switch or failsafe), or the pilot's override switch (`RCn_OPTION` 46) goes low, it releases the overrides at once and leaves the plane alone.
 
 Limitation: the FT 3D model's inertia and aerodynamics are estimates (`sim/models/ft3d/ft3d.ini`); mass and CG are from the built airframe.
