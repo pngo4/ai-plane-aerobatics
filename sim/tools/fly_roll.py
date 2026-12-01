@@ -37,6 +37,7 @@ SWITCH_CANCEL = 1000
 SWITCH_READY = 1500
 SWITCH_GO = 2000
 STICK_CENTER = 1500
+MAX_RUN_M = 90.0           # straight-line limit from the entry: roll plus recovery, inside the field
 ROLL_LENGTH_M = 25.0       # TRIK1_ARG1: roll in about 2 s; long enough to stay under ACRO_ROLL_RATE 540
 
 
@@ -109,7 +110,11 @@ def parse_args():
     p.add_argument("--rolls", type=int, default=1, help="number of rolls to fly")
     p.add_argument("--trick-time", type=float, default=15.0,
                    help="max seconds to wait for one roll to finish (default 15)")
-    return p.parse_args()
+    args = p.parse_args()
+    if not 10 <= args.roll_length <= MAX_RUN_M - 40:
+        p.error(f"--roll-length must be 10-{MAX_RUN_M - 40:.0f} m (the roll and its recovery "
+                f"must fit in {MAX_RUN_M:.0f} m)")
+    return args
 
 
 class RollPlane(sitl.Plane):
@@ -186,7 +191,6 @@ def fly_roll(plane, args, entry=Entry(), limits=None):
     max_dist = plane.dist_home
     level_since = None
     entry_pos = plane.pos
-    max_run = args.roll_length + 40   # roll plus entry and recovery, m
     fired = plane.now()
 
     while plane.time_boot_s - fired < args.trick_time and not plane.fence_breached:
@@ -195,8 +199,8 @@ def fly_roll(plane, args, entry=Entry(), limits=None):
         if not plane.trick_started and plane.time_boot_s - fired > 1.5:
             print("  Trick did not start, going home")
             break
-        if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > max_run:
-            print(f"  Flew more than {max_run:.0f} m straight, going home")
+        if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > MAX_RUN_M:
+            print(f"  Flew more than {MAX_RUN_M:.0f} m straight, going home")
             break
         # Entry sticks until the script takes over (it ignores them), then centered
         # so FBWA levels the wings after it

@@ -35,7 +35,7 @@ from pymavlink import mavutil
 
 import acro
 import sitl
-from fly_roll import (ROLL_LENGTH_M, STICK_CENTER, Entry, RollPlane, RollResult,
+from fly_roll import (MAX_RUN_M, STICK_CENTER, Entry, RollPlane, RollResult,
                       entry_sticks_us, lined_up, throttle_us)
 from sitl import distance_m, wait_for
 
@@ -180,7 +180,6 @@ def policy_roll(plane: PolicyPlane, args: argparse.Namespace, policy: Policy,
     entry_speed, entry_pos = plane.airspeed, plane.pos
     entry_yaw, entry_roll = plane.yaw_rad, math.radians(plane.roll)
     min_alt, max_dist = entry_alt, plane.dist_home
-    max_run = args.roll_length + 40
     # Center the sticks before ACRO: held entry sticks would be read as rate commands
     # (e.g. a 15 deg FBWA bank is 75 deg/s of roll in ACRO) until the policy's first step.
     # Don't wait for the mode change: the policy steps from now on, as the Lua script does.
@@ -218,8 +217,8 @@ def policy_roll(plane: PolicyPlane, args: argparse.Namespace, policy: Policy,
         if t_s > args.trick_time:
             reason = f"roll took longer than {args.trick_time:.0f} s"
             break
-        if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > max_run:
-            reason = f"flew more than {max_run:.0f} m straight"
+        if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > MAX_RUN_M:
+            reason = f"flew more than {MAX_RUN_M:.0f} m straight"
             break
         turned = math.radians(plane.total_roll)
         if abs(turned) >= DONE_TURN_RAD and abs(plane.roll) < DONE_BANK_DEG:
@@ -277,8 +276,6 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--policy", type=Path, default=DEFAULT_POLICY,
                    help="trained policy .npz from ml/train_bc.py (default data/models/roll_bc.npz)")
     p.add_argument("--rolls", type=int, default=1, help="number of rolls to fly")
-    p.add_argument("--roll-length", type=float, default=ROLL_LENGTH_M,
-                   help=f"straight-run limit is this + 40 m (default {ROLL_LENGTH_M:.0f})")
     p.add_argument("--hz", type=float, default=POLICY_HZ,
                    help=f"policy steps per second (telemetry rate, default {POLICY_HZ:g})")
     p.add_argument("--trick-time", type=float, default=10.0,

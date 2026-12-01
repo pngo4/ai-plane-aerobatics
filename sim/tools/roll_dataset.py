@@ -41,7 +41,7 @@ from typing import Any, Iterable, Iterator
 import numpy as np
 
 from log_check import PRESENT_TYPES, RATE_TYPES, check, type_stats
-from fly_roll import ROLL_LENGTH_M
+from fly_roll import MAX_RUN_M, ROLL_LENGTH_M
 from log_to_csv import (PAD_S, TOPICS, Log, Trick, build_rows, collect, find_tricks,
                         slug, windows, write_csv)
 
@@ -610,8 +610,8 @@ def main() -> None:
                 raise ValueError("--speedup must be 1-20")
             if not 0 <= args.dart_rate <= 90:
                 raise ValueError("--dart-rate must be 0-90 deg/s")
-            if not 10 <= args.roll_length <= 100:
-                raise ValueError("--roll-length must be 10-100 m")
+            if not 10 <= args.roll_length <= MAX_RUN_M - 40:
+                raise ValueError(f"--roll-length must be 10-{MAX_RUN_M - 40:.0f} m")
             if args.dart_rate and args.policy:
                 raise ValueError("--dart-rate perturbs the Lua expert; it does not apply to --policy")
             conditions = draw_conditions(args.seed, args.rolls, args.nominal)

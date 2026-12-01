@@ -39,7 +39,20 @@ Heading change and entry bank (`yaw_change_rad`, `entry_roll_rad`) are available
 
 Trained on clean Lua rolls only, the policy never sees how to recover from its own small errors, and the closed-loop result depended on the training seed: three seeds on the same 300 rolls flew 48, 34 and 53 of 60 validation conditions (seed 4); flying one model twice gave 48 and 49, so the spread is training, not evaluation. `./aero dataset --dart-rate 20` adds 20 deg/s RMS noise to the Lua rate targets while the labels stay the clean targets (`baseline/README.md`), so the data shows the expert recovering. With 300 such rolls added, the three seeds flew 57, 54 and 59 of 60.
 
-## Result (Nov 30, 545 g FT 3D, rudder throw 15 deg)
+## Result (Dec 1, 25 m roll)
+
+The 50 m roll took about 4 s and lost 5-6 m. Flying the Lua roll over 25 m (about 2 s) halves the loss; its peak rate then reaches about 500 deg/s in a tailwind, so `ACRO_ROLL_RATE` is 540 (`sim/params/ft3d.parm`). Lua on the validation conditions: 50 m, 60/60 clean, 5.3 m lost; 30 m (cap 360), 53/60 (7 over the cap), 3.6 m; 25 m (cap 540), 60/60, 3.2 m. A roll of fixed duration (2.3 s, whatever the groundspeed) made the Lua rolls very even, but the trained policy was not more even and lost 5.4 m, so the roll is set by distance.
+
+Training as below, on rolls flown at 25 m; training seed 0 picked on the validation conditions (57, 54, 55 of 60, with an earlier 65 m straight-run limit that stopped some slow rolls). Over the 60 test conditions, in real time at 20 Hz:
+
+| | Clean | Altitude lost (median) | Duration | Exit bank |
+|---|---|---|---|---|
+| Lua | 60/60 | 3.4 m | 1.9 s | 4.8 deg |
+| Policy, 20 Hz (Pi target) | 59/60 | 3.1 m | 2.7 s | 4.9 deg |
+
+Medians over the rolls clean in both. The miss lost 14 m. The policy rolls slower than Lua (2.0-5.0 s) and loses about as much height.
+
+## Earlier result (Nov 30, 50 m roll, 545 g FT 3D, rudder throw 15 deg)
 
 Training: 300 Lua rolls (seed 1) + 300 recovery rolls (seed 3, `--dart-rate 20`); 3 training seeds, picked on the validation conditions (seed 4: 58, 56, 58 of 60). Over the 60 test conditions (seed 2), in real time:
 
@@ -63,6 +76,6 @@ Evaluate in real time. At SITL `--speedup 8` the same policy scored 43/60: the p
 
 `fly_policy.py` flies the same entry as `fly_roll.py` (line up with the field, FBWA hold), switches to ACRO and hands back to FBWA once the plane has turned 330 deg and is within 15 deg of level; FBWA levels the wings, then RTL. It logs `Trick 1 started (Policy Roll)` and `Finishing Policy Roll!` like the Lua script, so `./aero csv` and `roll_dataset.py` score policy rolls the same way.
 
-Safeguards: RTL on more than 15 m altitude loss, more than 10 s, more than roll length + 40 m straight, fence breach, telemetry stopping or Ctrl+C. If the mode leaves ACRO (pilot switch or failsafe), or the pilot's override switch (`RCn_OPTION` 46) goes low, it releases the overrides at once and leaves the plane alone.
+Safeguards: RTL on more than 15 m altitude loss, more than 10 s, more than 90 m straight, fence breach, telemetry stopping or Ctrl+C. If the mode leaves ACRO (pilot switch or failsafe), or the pilot's override switch (`RCn_OPTION` 46) goes low, it releases the overrides at once and leaves the plane alone.
 
 Limitation: the FT 3D model's inertia and aerodynamics are estimates (`sim/models/ft3d/ft3d.ini`); mass and CG are from the built airframe.
