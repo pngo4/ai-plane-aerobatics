@@ -110,7 +110,7 @@ def _read_log(path, mlog):
 
 
 def to_local(d):
-    """Lat/lon/alt to east/north/up metres. Origin is home (first fix) on the ground."""
+    """Lat/lon/alt to east/north/up meters. Origin is home (first fix) on the ground."""
     lat0, lon0 = math.radians(d["lat"][0]), math.radians(d["lon"][0])
     east = (np.radians(d["lon"]) - lon0) * math.cos(lat0) * EARTH_RADIUS
     north = (np.radians(d["lat"]) - lat0) * EARTH_RADIUS

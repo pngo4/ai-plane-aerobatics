@@ -16,7 +16,7 @@ clock, so it also works with SITL's --speedup.
 
     python3 sim/tools/fly_roll.py                 # one roll
     python3 sim/tools/fly_roll.py --rolls 3       # three rolls
-    python3 sim/tools/fly_roll.py --alt 40 --radius 25 --speed 12 --roll-length 50
+    python3 sim/tools/fly_roll.py --alt 40 --radius 25 --speed 12 --roll-length 25
     python3 sim/tools/fly_roll.py --fence-length 300 --fence-width 160 --fence-shift 20
 
 Ctrl+C at any time releases the trick switch and sends the plane home (RTL).
@@ -37,7 +37,8 @@ SWITCH_CANCEL = 1000
 SWITCH_READY = 1500
 SWITCH_GO = 2000
 STICK_CENTER = 1500
-ROLL_LENGTH_M = 50.0       # TRIK1_ARG1: long enough that the roll stays under ACRO_ROLL_RATE 360
+MAX_RUN_M = 90.0           # straight-line limit from the entry: roll plus recovery, inside the field
+ROLL_LENGTH_M = 25.0       # TRIK1_ARG1: roll in about 2 s; long enough to stay under ACRO_ROLL_RATE 540
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,16 @@ def hold_turn_deg(bank_deg: float, airspeed_m_s: float, hold_s: float) -> float:
     return math.degrees(9.81 * math.tan(math.radians(bank_deg)) / max(airspeed_m_s, 5.0) * hold_s)
 
 
+def lined_up(plane, axis_deg: float, entry: Entry) -> bool:
+    """Ground course within 10 deg of the field axis (either way), aimed off for the entry hold.
+
+    Course, not heading: the roll is flown along the course, which a crosswind turns
+    away from the heading. The banked hold turns the plane, so aim off by that turn.
+    """
+    aim = axis_deg - hold_turn_deg(entry.bank_deg, plane.airspeed, entry.hold_s)
+    return min(angle_diff(plane.course, aim), angle_diff(plane.course, aim + 180)) < 10
+
+
 def throttle_us(throttle_pct: float) -> int:
     """RC3 PWM for a throttle percentage (RC3 1000-2000 us)."""
     return round(1000 + 10 * min(max(throttle_pct, 0.0), 100.0))
@@ -99,7 +110,11 @@ def parse_args():
     p.add_argument("--rolls", type=int, default=1, help="number of rolls to fly")
     p.add_argument("--trick-time", type=float, default=15.0,
                    help="max seconds to wait for one roll to finish (default 15)")
-    return p.parse_args()
+    args = p.parse_args()
+    if not 10 <= args.roll_length <= MAX_RUN_M - 40:
+        p.error(f"--roll-length must be 10-{MAX_RUN_M - 40:.0f} m (the roll and its recovery "
+                f"must fit in {MAX_RUN_M:.0f} m)")
+    return args
 
 
 class RollPlane(sitl.Plane):
@@ -156,14 +171,7 @@ def fly_roll(plane, args, entry=Entry(), limits=None):
     plane.override(SWITCH_READY)
     plane.sleep(1.0)
 
-    # Line up on the ground course, not the heading: the script flies the roll along the
-    # course, which a crosswind turns away from the heading. Aim off by the turn the banked
-    # hold adds, so the roll itself starts along the field.
-    def lined_up():
-        aim = args.axis - hold_turn_deg(entry.bank_deg, plane.airspeed, entry.hold_s)
-        return min(angle_diff(plane.course, aim), angle_diff(plane.course, aim + 180)) < 10
-
-    if not wait_for(plane, lined_up, "course along the field", 60):
+    if not wait_for(plane, lambda: lined_up(plane, args.axis, entry), "course along the field", 60):
         return RollResult(None, False)
 
     throttle = throttle_us(plane.throttle_pct)   # keep RTL's throttle, so the speed holds
@@ -183,7 +191,6 @@ def fly_roll(plane, args, entry=Entry(), limits=None):
     max_dist = plane.dist_home
     level_since = None
     entry_pos = plane.pos
-    max_run = args.roll_length + 40   # roll plus entry and recovery, m
     fired = plane.now()
 
     while plane.time_boot_s - fired < args.trick_time and not plane.fence_breached:
@@ -192,8 +199,8 @@ def fly_roll(plane, args, entry=Entry(), limits=None):
         if not plane.trick_started and plane.time_boot_s - fired > 1.5:
             print("  Trick did not start, going home")
             break
-        if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > max_run:
-            print(f"  Flew more than {max_run:.0f} m straight, going home")
+        if entry_pos and plane.pos and distance_m(entry_pos, plane.pos) > MAX_RUN_M:
+            print(f"  Flew more than {MAX_RUN_M:.0f} m straight, going home")
             break
         # Entry sticks until the script takes over (it ignores them), then centered
         # so FBWA levels the wings after it
@@ -287,7 +294,7 @@ def main():
 
         print("Done, plane is circling home in RTL")
     except KeyboardInterrupt:
-        print("\nStopping: cancelling trick and sending the plane home")
+        print("\nStopping: canceling trick and sending the plane home")
         plane.override(SWITCH_CANCEL)
         plane.m.set_mode("RTL")
     finally:

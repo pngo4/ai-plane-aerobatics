@@ -47,6 +47,13 @@ def test_find_tricks_finished_aborted_unfinished():
                                   Trick("Axial Roll", 6, math.inf, "unfinished")]
 
 
+def test_find_tricks_reads_policy_messages_relayed_from_the_gcs():
+    texts = [(1, "GCS:Trick 1 started (Policy Roll)"), (2, "GCS:Finishing Policy Roll!"),
+             (3, "SRC=255/0:Trick 1 started (Policy Roll)"), (4, "SRC=255/0:Trick aborted")]
+    assert find_tricks(texts) == [Trick("Policy Roll", 1, 2, "finished"),
+                                  Trick("Policy Roll", 3, 4, "aborted")]
+
+
 def test_script_abort_message_marks_the_next_finish_aborted():
     texts = [(1, "Trick 1 started (Axial Roll)"), (2, "Too low altitude, aborting"),
              (2, "Finishing Axial Roll!"),
@@ -70,7 +77,7 @@ def test_mode_span_covers_repeated_records_of_one_mode():
         mode_span(modes, -1)
 
 
-def test_windows_pad_then_clip_to_mode_and_neighbours():
+def test_windows_pad_then_clip_to_mode_and_neighbors():
     tricks = [Trick("Roll", 10, 11, "finished"), Trick("Roll", 12, 13, "aborted"),
               Trick("Loop", 20, 22, "finished")]
     modes = [(0, 11), (8.5, 5), (25, 11)]

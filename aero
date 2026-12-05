@@ -9,6 +9,8 @@
 #   ./aero logcheck [log] check a log's message rates (default: newest)
 #   ./aero csv [log]      logcheck, then one training CSV per Lua trick (default: newest)
 #   ./aero dataset [opts] fly 60 varied FT 3D rolls in headless SITL, then CSVs (roll_dataset.py)
+#   ./aero train [opts]   train the roll policy on the dataset (ml/train_bc.py)
+#   ./aero policy [opts]  fly the learned roll policy in ACRO (sim/tools/fly_policy.py)
 #   ./aero stop           stop SITL, MAVProxy and FlightGear
 #
 # Works in Ubuntu (including WSL2 on Windows) and on macOS.
@@ -23,7 +25,7 @@ VENV="${AERO_VENV:-$HOME/venvs/aero}"
 ARC_LINE="ARC=$(grep '^ARC=' "$REPO/sim/locations.txt" | cut -d= -f2)"
 
 usage() {
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
@@ -134,6 +136,9 @@ cmd_setup() {
         else "$VENV/bin/pip" install -q torch --index-url https://download.pytorch.org/whl/cpu; fi
     fi
     "$VENV/bin/pip" install -q -r "$REPO/requirements.txt"
+    # ArduPilot's own build modules, so sim_vehicle.py can rebuild SITL with this venv active
+    # (dronecan still imports pkg_resources, removed in setuptools 70)
+    "$VENV/bin/pip" install -q "empy==3.3.4" pexpect future "setuptools<70" dronecan
     ok "packages installed"
 
     say "Done"
@@ -253,6 +258,18 @@ cmd_csv() {
     exec "$(python_bin)" "$REPO/sim/tools/log_to_csv.py" "$LOG" "$@"
 }
 
+cmd_train() {
+    # Default folders: ./aero dataset, and a test run with another seed, e.g.
+    #   ./aero dataset --seed 2 --out-dir data/processed/roll_dataset_test --raw-dir data/raw/roll_dataset_test
+    [ "$#" -eq 0 ] && set -- --train "$REPO/data/processed/roll_dataset" \
+                              --test "$REPO/data/processed/roll_dataset_test"
+    exec "$(python_bin)" "$REPO/ml/train_bc.py" "$@"
+}
+
+cmd_policy() {
+    exec "$(python_bin)" "$REPO/sim/tools/fly_policy.py" "$@"
+}
+
 cmd_dataset() {
     if pgrep -f 'build/sitl/bin/arduplane' >/dev/null; then
         die "SITL is already running. Stop it with: ./aero stop"
@@ -276,7 +293,7 @@ cmd_stop() {
 cmd="${1:-help}"
 shift || true
 case "$cmd" in
-    setup|sim|model|roll|view|logcheck|csv|dataset|stop) "cmd_$cmd" "$@" ;;
+    setup|sim|model|roll|view|logcheck|csv|dataset|train|policy|stop) "cmd_$cmd" "$@" ;;
     help|-h|--help) usage ;;
     *) usage; die "unknown command '$cmd'" ;;
 esac

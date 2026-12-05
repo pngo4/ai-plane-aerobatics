@@ -18,6 +18,8 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 ./aero logcheck  # check the newest log has the training data at 20 Hz+
 ./aero csv       # logcheck, then one training CSV per Lua trick in data/processed/
 ./aero dataset   # unattended: 60 FT 3D rolls from varied conditions -> data/processed/roll_dataset/
+./aero train     # behavior cloning: train the roll policy on the dataset -> data/models/roll_bc.npz
+./aero policy    # second terminal: the learned policy flies the roll in ACRO
 ./aero stop      # kill SITL, MAVProxy, FlightGear
 ```
 
@@ -26,9 +28,11 @@ Team: Paul Ngo (FC/ArduPlane), Baha Meral (airframe, electronics), Ali Mortada (
 | [docs/setup-windows.md](docs/setup-windows.md) | WSL2, Mission Planner, FlightGear |
 | [docs/setup-macos.md](docs/setup-macos.md) | macOS differences, QGroundControl |
 | [docs/3d-viewing.md](docs/3d-viewing.md) | FlightGear live view, browser replay |
+| [docs/setup-pi.md](docs/setup-pi.md) | Raspberry Pi: policy timing against SITL over Wi-Fi |
 | [baseline/README.md](baseline/README.md) | Lua maneuvers: params, `aero roll` options, manual flying |
 | [sim/README.md](sim/README.md) | Start locations, airframe models, sim tools |
 | [data/README.md](data/README.md) | Training CSV columns, units and source messages |
+| [ml/README.md](ml/README.md) | Roll policy: training, flying it in SITL, comparing with Lua |
 
 ## Layout
 
