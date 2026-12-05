@@ -17,7 +17,7 @@ The clone path must have no spaces and should not be iCloud-synced. ArduPilot's 
 
 ```bash
 cd ~
-git clone <repo URL> ai-plane-aerobatics
+git clone https://github.com/pngo4/ai-plane-aerobatics.git
 cd ai-plane-aerobatics
 ./aero setup
 ```

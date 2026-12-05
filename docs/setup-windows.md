@@ -13,11 +13,11 @@ SITL runs in WSL2 Ubuntu. Mission Planner and FlightGear run on Windows. Needs a
 
 ## 2. Setup (Ubuntu)
 
-Clone into the Ubuntu home folder: builds on `/mnt/c` are slow. The repo is private, so git asks for a GitHub [personal access token](https://github.com/settings/tokens) as the password.
+Clone into the Ubuntu home folder: builds on `/mnt/c` are slow.
 
 ```bash
 cd ~
-git clone <repo URL> ai-plane-aerobatics
+git clone https://github.com/pngo4/ai-plane-aerobatics.git
 cd ai-plane-aerobatics
 ./aero setup
 ```
